@@ -48,7 +48,7 @@ namespace XOPlayable.UI
         /// <summary>Builds the Arena Campaign &amp; Achievements modal UI.</summary>
         public void Build(Transform canvasTransform)
         {
-            RootObj = XOUIBuilder.CreateModalBackdrop("LeaderboardModal", canvasTransform, out RectTransform cardRT);
+            RootObj = XOUIBuilder.CreateModalBackdrop("LeaderboardModal", canvasTransform, out RectTransform cardRT, () => { _playSfx?.Invoke("click"); RootObj.SetActive(false); });
             CardRT = cardRT;
             cardRT.sizeDelta = new Vector2(960f, 940f);
 

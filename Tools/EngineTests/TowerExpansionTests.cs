@@ -209,5 +209,45 @@ namespace XOPlayable.Tests
             e.RelicQuery = t => false;
             Assert.IsFalse(e.TryCheckCounterstrike(150000));
         }
+
+        [Test] public void AlchemistStone_TriggersEveryFourthPlayerMove()
+        {
+            var e = New();
+            e.IsTowerClimb = true;
+            e.RelicQuery = t => t == CaroRelicType.AlchemistStone;
+
+            var xMoves = new (int r, int c)[] { (0, 0), (0, 2), (0, 4), (0, 6), (2, 0), (2, 2), (2, 4), (2, 6) };
+            var oMoves = new (int r, int c)[] { (14, 0), (14, 2), (14, 4), (14, 6), (12, 0), (12, 2), (12, 4), (12, 6) };
+
+            for (int i = 0; i < xMoves.Length; i++)
+            {
+                PlaceResult xr = e.TryPlace(xMoves[i].r, xMoves[i].c);
+                Assert.IsTrue(xr.Placed);
+                bool expectedFourth = (i + 1) % 4 == 0;
+                Assert.AreEqual(expectedFourth ? 10 : 0, xr.CalloutBonusCoins, $"X move {i + 1}");
+                Assert.AreEqual(expectedFourth ? SpecialTileType.GoldBonus : SpecialTileType.None, e.SpecialTiles[xMoves[i].r, xMoves[i].c]);
+                PlaceResult or = e.TryPlace(oMoves[i].r, oMoves[i].c);
+                Assert.IsTrue(or.Placed);
+            }
+        }
+
+        [Test] public void ChronoPocket_GrantsTwoFreeUndosPerMatch_UnlessDisabledByTheArm()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(12345);
+            run.ResetMatchState();
+            Assert.AreEqual(0, run.FreeUndosRemainingThisMatch);
+
+            run.EquipRelic(CaroRelicType.ChronoPocket);
+            run.ResetMatchState();
+            Assert.AreEqual(2, run.FreeUndosRemainingThisMatch);
+
+            int armFloorIdx = Array.FindIndex(XORoguelikeCatalog.FloorBlinds, b => b.blindType == BossBlindType.TheArm);
+            Assert.IsTrue(armFloorIdx >= 0);
+            run.CurrentFloor = armFloorIdx + 1;
+            run.ResetMatchState(); // only ChronoPocket equipped, so TheArm disables it
+            Assert.AreEqual(CaroRelicType.ChronoPocket, run.DisabledRelicThisMatch);
+            Assert.AreEqual(0, run.FreeUndosRemainingThisMatch);
+        }
     }
 }

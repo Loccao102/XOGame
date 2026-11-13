@@ -115,6 +115,8 @@ namespace XOPlayable.UI
                     if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(75);
                     _effects.SpawnCellVFXBurst(burntTile.x, burntTile.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 24);
                     _effects.SpawnTacticalCalloutBanner("PHOENIX SIGIL!", "Holy flames incinerated the Bot's winning piece! Run saved!", XOProceduralAssets.ColSun);
+                    if (XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))
+                        _store.ActiveHintCell = _engine.CalculateBestHint(CellPiece.X, out _);
                     _battle.RefreshAllCells(animateLastMove: false);
                     _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
                     _battle.RefreshBattleRelicBar(cfg.Mode);
@@ -168,8 +170,8 @@ namespace XOPlayable.UI
                 extraNotes += $"\nFloor #{blind.floorNumber} ({blind.blindName}) Conquered!";
                 if (XORoguelikeRunManager.HasRelic(CaroRelicType.CrownOfOmni))
                 {
-                    _store.Coins += 25;
-                    extraNotes += "\nCrown of Omni: +25 Divine Coins!";
+                    _store.Coins += 30;
+                    extraNotes += "\nOverlord Crown: +30 Bonus Coins!";
                 }
             }
             else if (cfg.Mode == GameMode.PuzzleStage)

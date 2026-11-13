@@ -109,6 +109,7 @@ namespace XOPlayable.Core
         public bool PhoenixSigilTriggeredThisMatch { get; set; }
         public bool CounterstrikeTriggeredThisMatch { get; set; }
         public CaroRelicType? DisabledRelicThisMatch { get; set; }
+        public int FreeUndosRemainingThisMatch { get; set; }
         public bool IsTowerMatchActive { get; set; }
 
         private TowerFloorBlind _blindCache;
@@ -182,6 +183,8 @@ namespace XOPlayable.Core
                 int rIdx = _rng.Range(0, EquippedRelics.Count);
                 DisabledRelicThisMatch = EquippedRelics[rIdx];
             }
+
+            FreeUndosRemainingThisMatch = HasRelic(CaroRelicType.ChronoPocket, isTowerContext: true) ? 2 : 0;
         }
 
         public bool HasRelic(CaroRelicType type, bool isTowerContext)

@@ -41,7 +41,7 @@ namespace XOPlayable.UI
         /// <summary>Builds the Mode &amp; Variant Selection modal UI.</summary>
         public void Build(Transform canvasTransform)
         {
-            RootObj = XOUIBuilder.CreateModalBackdrop("ModeSelectModal", canvasTransform, out RectTransform rt);
+            RootObj = XOUIBuilder.CreateModalBackdrop("ModeSelectModal", canvasTransform, out RectTransform rt, () => { _playSfx?.Invoke("click"); RootObj.SetActive(false); });
             CardRT = rt;
             rt.sizeDelta = new Vector2(880f, 860f);
 

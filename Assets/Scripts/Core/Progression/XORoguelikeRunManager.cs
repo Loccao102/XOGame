@@ -85,6 +85,12 @@ namespace XOPlayable.Core
             set => DefaultRun.DisabledRelicThisMatch = value;
         }
 
+        public static int FreeUndosRemainingThisMatch
+        {
+            get => DefaultRun.FreeUndosRemainingThisMatch;
+            set => DefaultRun.FreeUndosRemainingThisMatch = value;
+        }
+
         public static bool IsTowerMatchActive
         {
             get => DefaultRun.IsTowerMatchActive;

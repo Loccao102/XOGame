@@ -99,6 +99,7 @@ namespace XOPlayable.UI
                     isTowerClimb: true,
                     runContext: XORoguelikeRunManager.DefaultRun);
                 _engine.RequiredWinLines = blind.requiredWinLines;
+                RefreshOracleCompassHint(GameMode.TowerClimb);
                 _updateConfigDimensions(_engine.BoardSize, _engine.WinLength, _engine.VariantRule);
             }
             else
@@ -131,6 +132,12 @@ namespace XOPlayable.UI
             {
                 TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
                 _effects.ShowBotReactionBubble($"{blind.bossName}: \"Floor {blind.floorNumber}: {blind.blindName}! Prepare yourself!\"");
+                if (XORoguelikeRunManager.DisabledRelicThisMatch.HasValue)
+                {
+                    CaroRelic disabled = XORoguelikeRunManager.GetRelicData(XORoguelikeRunManager.DisabledRelicThisMatch.Value);
+                    if (disabled != null)
+                        _effects.SpawnTacticalCalloutBanner("THE ARM CURSE!", $"{disabled.name} is disabled on this floor!", XOProceduralAssets.ColCoral);
+                }
             }
             else
             {
@@ -269,6 +276,7 @@ namespace XOPlayable.UI
                 }
             }
 
+            RefreshOracleCompassHint(cfg.Mode);
             _battle.RefreshAllCells(animateLastMove: true);
             _battle.RefreshBottomActionBadges();
 
@@ -386,7 +394,7 @@ namespace XOPlayable.UI
                 {
                     _audio.PlaySfx("bomb");
                     _effects.SpawnCellVFXBurst(shatteredCell.x, shatteredCell.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 20);
-                    _effects.SpawnTacticalCalloutBanner("SHATTER HAMMER!", "Shattered and destroyed adjacent Bot piece!", XOProceduralAssets.ColCoral);
+                    _effects.SpawnTacticalCalloutBanner("RUNE BREAKER!", "Shattered and destroyed adjacent Bot piece!", XOProceduralAssets.ColCoral);
                 }
             }
 
@@ -528,7 +536,21 @@ namespace XOPlayable.UI
             _store.IsAIThinking = false;
             if (_engine.State == MatchState.Playing)
             {
+                RefreshOracleCompassHint(cfg.Mode);
+                if (cfg.Mode == GameMode.TowerClimb && _store.ActiveHintCell.IsValid)
+                    _battle.RefreshAllCells(animateLastMove: false);
                 _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
+            }
+        }
+
+        private void RefreshOracleCompassHint(GameMode mode)
+        {
+            if (mode == GameMode.TowerClimb
+                && _engine.State == MatchState.Playing
+                && _engine.CurrentTurn == CellPiece.X
+                && XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))
+            {
+                _store.ActiveHintCell = _engine.CalculateBestHint(CellPiece.X, out _);
             }
         }
 

@@ -63,7 +63,7 @@ namespace XOPlayable.UI
         /// <summary>Builds the 3-tab Skin &amp; Theme Shop modal UI.</summary>
         public void Build(Transform canvasTransform)
         {
-            RootObj = XOUIBuilder.CreateModalBackdrop("ThemeShopModal", canvasTransform, out RectTransform cardRT);
+            RootObj = XOUIBuilder.CreateModalBackdrop("ThemeShopModal", canvasTransform, out RectTransform cardRT, () => { _playSfx?.Invoke("click"); RootObj.SetActive(false); });
             CardRT = cardRT;
             cardRT.sizeDelta = new Vector2(940f, 920f);
 

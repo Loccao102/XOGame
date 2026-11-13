@@ -54,6 +54,7 @@ namespace XOPlayable.UI
 
         private XOModeSelectModal _modeModal;
         private XOTowerModal _towerModal;
+        private XORelicInfoPopup _relicInfoPopup;
         private XOCaravanModal _caravanModal;
         private XOThemeShopModal _themeShopModal;
         private XOLeaderboardModal _leaderboardModal;
@@ -62,6 +63,7 @@ namespace XOPlayable.UI
         private XOTacticalSkillsController _skills;
         private XOMatchOutcomeService _outcomes;
         private XOMatchSessionController _matchSession;
+        private bool _returnToResultAfterCaravan;
 
         public int Coins
         {
@@ -251,6 +253,11 @@ namespace XOPlayable.UI
                 onResetClicked: () => { PlaySfx("click"); StartNewMatch(currentBoardSize); });
 
             _battle.Build(canvasTransform);
+            _battle.SetRelicClickHandler((relic, isDisabled) =>
+                _relicInfoPopup?.Show(
+                    relic,
+                    isDisabled ? "Disabled on this floor by The Arm" : "Active on this floor",
+                    isDisabled ? XOProceduralAssets.ColCoral : XOUIColors.Emerald600));
             _effects.BindBoardVisuals(_battle.BoardOuterFrameRT, _battle.BoardGridContainerRT);
             _fxOverlayRT.SetAsLastSibling();
 
@@ -268,13 +275,18 @@ namespace XOPlayable.UI
             _towerModal = new XOTowerModal(_uiFont, PlaySfx, StartTowerMatch, OpenCaravanDraftModal);
             _towerModal.Build(canvasTransform);
 
+            _relicInfoPopup = new XORelicInfoPopup(_uiFont, PlaySfx);
+            _relicInfoPopup.Build(canvasTransform);
+
             _caravanModal = new XOCaravanModal(
                 _uiFont,
                 _store,
                 PlaySfx,
                 (title, sub, col) => _effects.SpawnTacticalCalloutBanner(title, sub, col),
                 RefreshHeaderAndProgressionUI,
-                StartNextTowerFloor);
+                StartNextTowerFloor,
+                _relicInfoPopup,
+                HandleCaravanDismissed);
             _caravanModal.Build(canvasTransform);
 
             _themeShopModal = new XOThemeShopModal(
@@ -332,9 +344,14 @@ namespace XOPlayable.UI
                         StartNewMatch(currentBoardSize);
                 },
                 onReturnToLobby: ReturnToLobby,
-                onOpenCaravanDraft: OpenCaravanDraftModal,
+                onOpenCaravanDraft: () =>
+                {
+                    _returnToResultAfterCaravan = true;
+                    OpenCaravanDraftModal();
+                },
                 onEconomyUpdated: RefreshHeaderAndProgressionUI);
             _resultModals.Build(canvasTransform);
+            _relicInfoPopup.RootObj.transform.SetAsLastSibling();
 
             Func<XOMatchConfig> configReader = () => new XOMatchConfig(currentGameMode, currentVariant, currentBoardSize, winLength, currentDifficulty, turnTimeLimit, enableHaptics);
 
@@ -379,6 +396,7 @@ namespace XOPlayable.UI
                 _modeModal.RootObj,
                 _towerModal.RootObj,
                 _caravanModal.RootObj,
+                _relicInfoPopup.RootObj,
                 _themeShopModal.RootObj,
                 _leaderboardModal.RootObj,
                 _luckyWheelModal.RootObj,
@@ -397,6 +415,7 @@ namespace XOPlayable.UI
                 (_modeModal.CardRT, new Vector2(880f, 860f)),
                 (_towerModal.CardRT, new Vector2(920f, 920f)),
                 (_caravanModal.CardRT, new Vector2(920f, 880f)),
+                (_relicInfoPopup.CardRT, new Vector2(560f, 430f)),
                 (_themeShopModal.CardRT, new Vector2(940f, 920f)),
                 (_leaderboardModal.CardRT, new Vector2(960f, 940f)),
                 (_luckyWheelModal.CardRT, new Vector2(720f, 680f)),
@@ -417,18 +436,35 @@ namespace XOPlayable.UI
         public void ReturnToLobby()
         {
             PlaySfx("click");
+            _returnToResultAfterCaravan = false;
             _matchSession?.StopActiveRoutines();
             _effects?.ClearTransientEffects();
             _effects?.HideBotChatBubble();
             SetScreenState(ScreenState.Lobby);
         }
 
-        public void OpenTowerModal() => _towerModal?.Open();
+        public void OpenTowerModal()
+        {
+            _returnToResultAfterCaravan = false;
+            _towerModal?.Open();
+        }
+
         public void OpenCaravanDraftModal() => _caravanModal?.Open();
+
+        private void HandleCaravanDismissed()
+        {
+            if (!_returnToResultAfterCaravan) return;
+            _returnToResultAfterCaravan = false;
+            if (CurrentScreen == ScreenState.Battle && currentGameMode == GameMode.TowerClimb && _engine.State != MatchState.Playing)
+            {
+                _resultModals?.ResultModalRoot?.SetActive(true);
+            }
+        }
 
         public void StartTowerMatch(int floorNumber)
         {
             PlaySfx("click");
+            _returnToResultAfterCaravan = false;
             if (!XORoguelikeRunManager.IsRunActive) XORoguelikeRunManager.StartNewRun();
             XORoguelikeRunManager.CurrentFloor = Mathf.Clamp(floorNumber, 1, XORoguelikeCatalog.FloorCount);
             TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();

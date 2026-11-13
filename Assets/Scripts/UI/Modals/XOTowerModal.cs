@@ -40,7 +40,7 @@ namespace XOPlayable.UI
         /// <summary>Builds the Tower of Champions modal UI.</summary>
         public void Build(Transform canvasTransform)
         {
-            RootObj = XOUIBuilder.CreateModalBackdrop("TowerModal", canvasTransform, out RectTransform rt);
+            RootObj = XOUIBuilder.CreateModalBackdrop("TowerModal", canvasTransform, out RectTransform rt, () => { _playSfx?.Invoke("click"); RootObj.SetActive(false); });
             CardRT = rt;
             rt.sizeDelta = new Vector2(920f, 920f);
 
@@ -97,9 +97,9 @@ namespace XOPlayable.UI
             {
                 XORoguelikeRunManager.StartNewRun();
             }
-            Refresh();
             RootObj.transform.SetAsLastSibling();
             RootObj.SetActive(true);
+            Refresh();
         }
 
         /// <summary>Rebuilds every floor row with current run state and blind modifiers.</summary>
@@ -133,6 +133,8 @@ namespace XOPlayable.UI
         private void ScrollToCurrentFloor(int floorCount)
         {
             if (_scroll == null || floorCount < 2) return;
+            if (_floorListContainer is RectTransform contentRT)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(contentRT);
             Canvas.ForceUpdateCanvases();
             float t = (XORoguelikeRunManager.CurrentFloor - 1f) / (floorCount - 1f);
             _scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(t);

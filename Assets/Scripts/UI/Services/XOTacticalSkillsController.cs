@@ -147,7 +147,13 @@ namespace XOPlayable.UI
                 return;
             }
 
-            if (_store.UndoStock > 0)
+            GameMode mode = _getConfig().Mode;
+            if (mode == GameMode.TowerClimb && XORoguelikeRunManager.FreeUndosRemainingThisMatch > 0)
+            {
+                XORoguelikeRunManager.FreeUndosRemainingThisMatch--;
+                PerformUndoAction();
+            }
+            else if (_store.UndoStock > 0)
             {
                 _store.UndoStock--;
                 PerformUndoAction();
@@ -321,7 +327,12 @@ namespace XOPlayable.UI
             }
 
             _audio.PlaySfx("undo");
-            _store.ActiveHintCell = XOCellPos.Invalid;
+            _store.ActiveHintCell = (cfg.Mode == GameMode.TowerClimb
+                && _engine.State == MatchState.Playing
+                && _engine.CurrentTurn == CellPiece.X
+                && XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))
+                ? _engine.CalculateBestHint(CellPiece.X, out _)
+                : XOCellPos.Invalid;
             _store.TurnTimerRemaining = cfg.TurnTimeLimit;
             _effects.HideWinStrikeLine();
             _battle.RefreshAllCells(animateLastMove: false);

@@ -133,12 +133,24 @@ namespace XOPlayable.UI
             return badge;
         }
 
-        /// <summary>Creates a dark modal backdrop with a centered Pastel Clay card container.</summary>
-        public static GameObject CreateModalBackdrop(string name, Transform canvasTransform, out RectTransform cardRT)
+        /// <summary>Creates a dark modal backdrop with a centered Pastel Clay card container and optional tap-outside dismiss.</summary>
+        public static GameObject CreateModalBackdrop(string name, Transform canvasTransform, out RectTransform cardRT, Action onBackdropDismiss = null)
         {
             GameObject root = CreateUIObject(name, canvasTransform);
             Image backdrop = root.AddComponent<Image>();
             backdrop.color = new Color(0.10f, 0.12f, 0.27f, 0.66f);
+
+            if (onBackdropDismiss != null)
+            {
+                // Keep dismiss hitbox behind the Card sibling so clicks inside the card never trigger dismissal.
+                GameObject dismissArea = CreateUIObject("BackdropDismiss", root.transform);
+                Image hitImg = dismissArea.AddComponent<Image>();
+                hitImg.color = Color.clear;
+                Button dismissBtn = dismissArea.AddComponent<Button>();
+                dismissBtn.transition = Selectable.Transition.None;
+                dismissBtn.targetGraphic = hitImg;
+                dismissBtn.onClick.AddListener(() => onBackdropDismiss.Invoke());
+            }
 
             GameObject cardObj = CreateUIObject("Card", root.transform);
             cardRT = cardObj.GetComponent<RectTransform>();
@@ -248,7 +260,7 @@ namespace XOPlayable.UI
             vlg.spacing = 12f;
             vlg.padding = new RectOffset(4, 4, 4, 12);
             vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 

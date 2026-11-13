@@ -422,10 +422,11 @@ namespace XOPlayable.Core
         {
             if (placed != CellPiece.X || !IsTowerClimb) return;
 
-            if (HasRelic(CaroRelicType.AlchemistStone) && _rng.Value < 0.25f)
+            int playerMoves = GetPlayerMadeMovesCount();
+            if (HasRelic(CaroRelicType.AlchemistStone) && playerMoves > 0 && playerMoves % 4 == 0)
             {
                 SpecialTiles[r, c] = SpecialTileType.GoldBonus;
-                callout = "ALCHEMIST STONE! (+10 GOLD TILE)";
+                callout = "ALCHEMIST CORE! +10 COINS";
                 bonusCoins += 10;
             }
 
@@ -438,7 +439,9 @@ namespace XOPlayable.Core
                     int dcol = XOMath.Abs(c - MoveHistory[m].col);
                     if ((drow == 1 && dcol == 2) || (drow == 2 && dcol == 1))
                     {
-                        callout = "KNIGHT'S LEAP! +10 COINS";
+                        callout = string.IsNullOrEmpty(callout)
+                            ? "DRAGON EDGE! +10 COINS"
+                            : $"{callout} + DRAGON EDGE!";
                         bonusCoins += 10;
                         break;
                     }

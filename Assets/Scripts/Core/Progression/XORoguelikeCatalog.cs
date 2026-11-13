@@ -13,7 +13,7 @@ namespace XOPlayable.Core
                     type = CaroRelicType.DiagonalPrism,
                     id = "relic_diag_prism",
                     name = "Prism Lens",
-                    description = "5-in-a-row diagonal wins grant +50% bonus Coins & +1 free Undo!",
+                    description = "Open-ended 4-in-a-row on a diagonal counts as an instant win in Tower floors!",
                     rarity = CaroRelicRarity.Rare,
                     cost = 45
                 }
@@ -121,7 +121,7 @@ namespace XOPlayable.Core
                     type = CaroRelicType.Telescope,
                     id = "relic_telescope",
                     name = "Hawk Telescope",
-                    description = "Reveals all hidden mines and warp portals across the board on move 1!",
+                    description = "Reveals all hidden mines across the board from move 1!",
                     rarity = CaroRelicRarity.Uncommon,
                     cost = 35
                 }
@@ -157,7 +157,7 @@ namespace XOPlayable.Core
                     type = CaroRelicType.ThawCharm,
                     id = "relic_thaw_charm",
                     name = "Thaw Charm",
-                    description = "Boss freezes on your stones thaw after 1 turn instead of 3!",
+                    description = "Boss freezes on open threat squares thaw after 1 turn instead of 3!",
                     rarity = CaroRelicRarity.Common,
                     cost = 25
                 }

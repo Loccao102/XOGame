@@ -68,6 +68,9 @@ namespace XOPlayable.UI
         private readonly Action<int, int> _onCellClicked;
         private readonly Action _onHomeClicked;
         private readonly Action _onModeQuickClicked;
+        private Action<CaroRelic, bool> _onRelicClicked;
+
+        public void SetRelicClickHandler(Action<CaroRelic, bool> onRelicClicked) => _onRelicClicked = onRelicClicked;
         private readonly Action _onHintClicked;
         private readonly Action _onUndoClicked;
         private readonly Action _onBombClicked;
@@ -212,16 +215,18 @@ namespace XOPlayable.UI
             _relicBarRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
 
             Image bg = _relicBarObj.AddComponent<Image>();
-            bg.sprite = XOProceduralAssets.CardPanelSprite;
+            bg.sprite = XOProceduralAssets.RecessedSlotSprite;
             bg.type = Image.Type.Sliced;
-            bg.color = XOUIColors.Amber50;
+            bg.color = XOUIColors.Slate100;
             bg.raycastTarget = false;
 
             HorizontalLayoutGroup hlg = _relicBarObj.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(12, 12, 6, 6);
+            hlg.padding = new RectOffset(10, 10, 8, 8);
             hlg.spacing = 10f;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
             hlg.childAlignment = TextAnchor.MiddleCenter;
 
             _relicIconsContainer = _relicBarObj.transform;
@@ -499,8 +504,9 @@ namespace XOPlayable.UI
         /// <summary>Updates tactical stock count badges on Hint/Undo/Bomb/Freeze/Swap buttons.</summary>
         public void RefreshBottomActionBadges()
         {
+            int undoTotal = _store.UndoStock + (XORoguelikeRunManager.IsTowerMatchActive ? XORoguelikeRunManager.FreeUndosRemainingThisMatch : 0);
             SetBadge(_hintBadgeText, _store.HintStock);
-            SetBadge(_undoBadgeText, _store.UndoStock);
+            SetBadge(_undoBadgeText, undoTotal);
             SetBadge(_bombBadgeText, _store.BombStock);
             SetBadge(_freezeBadgeText, _store.FreezeStock);
             SetBadge(_swapBadgeText, _store.SwapStock);
@@ -521,26 +527,80 @@ namespace XOPlayable.UI
 
             for (int i = _relicIconsContainer.childCount - 1; i >= 0; i--)
             {
-                UnityEngine.Object.Destroy(_relicIconsContainer.GetChild(i).gameObject);
+                Transform child = _relicIconsContainer.GetChild(i);
+                child.SetParent(null, false);
+                UnityEngine.Object.Destroy(child.gameObject);
             }
 
-            foreach (CaroRelicType relicType in XORoguelikeRunManager.EquippedRelics)
+            var equipped = XORoguelikeRunManager.EquippedRelics;
+            for (int slot = 0; slot < XORoguelikeRunManager.MaxRelicSlots; slot++)
             {
+                if (slot >= equipped.Count)
+                {
+                    GameObject emptySlot = XOUIBuilder.CreateUIObject($"RelicSlotEmpty_{slot}", _relicIconsContainer);
+                    Image emptyBg = emptySlot.AddComponent<Image>();
+                    emptyBg.sprite = XOProceduralAssets.RecessedSlotSprite;
+                    emptyBg.type = Image.Type.Sliced;
+                    emptyBg.color = new Color(0.86f, 0.89f, 0.95f, 0.75f);
+                    emptyBg.raycastTarget = false;
+
+                    Text emptyTxt = XOUIBuilder.CreateText(emptySlot.GetComponent<RectTransform>(), _font, "Empty", 12, FontStyle.Bold, TextAnchor.MiddleCenter);
+                    emptyTxt.color = new Color(XOProceduralAssets.ColMuted.r, XOProceduralAssets.ColMuted.g, XOProceduralAssets.ColMuted.b, 0.65f);
+                    continue;
+                }
+
+                CaroRelicType relicType = equipped[slot];
                 CaroRelic relic = XORoguelikeRunManager.GetRelicData(relicType);
                 if (relic == null) continue;
 
-                GameObject badge = XOUIBuilder.CreateUIObject("RelicChip_" + relic.id, _relicIconsContainer);
-                RectTransform bRT = badge.GetComponent<RectTransform>();
-                bRT.sizeDelta = new Vector2(118f, 40f);
-                Image bg = badge.AddComponent<Image>();
-                bg.sprite = XOProceduralAssets.PillSprite;
-                bg.type = Image.Type.Sliced;
-                bg.color = Color.Lerp(relic.GetRarityColor(), Color.white, 0.72f);
+                bool isDisabled = XORoguelikeRunManager.DisabledRelicThisMatch.HasValue
+                    && XORoguelikeRunManager.DisabledRelicThisMatch.Value == relicType;
+                Color rarityCol = relic.GetRarityColor();
 
-                XOUIBuilder.CreateIconImage(bRT, relic.GetIcon(), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(24f, 24f));
-                Text nameTxt = XOUIBuilder.CreateText(bRT, _font, relic.name, 12, FontStyle.Bold, TextAnchor.MiddleLeft);
-                nameTxt.rectTransform.offsetMin = new Vector2(34f, 2f);
-                nameTxt.rectTransform.offsetMax = new Vector2(-6f, -2f);
+                GameObject cardObj = XOUIBuilder.CreateUIObject("RelicChip_" + relic.id, _relicIconsContainer);
+                RectTransform cRT = cardObj.GetComponent<RectTransform>();
+
+                Image bg = cardObj.AddComponent<Image>();
+                bg.sprite = XOProceduralAssets.Button3DSprite;
+                bg.type = Image.Type.Sliced;
+                bg.color = isDisabled
+                    ? Color.Lerp(XOProceduralAssets.ColMuted, Color.white, 0.62f)
+                    : Color.Lerp(rarityCol, Color.white, 0.74f);
+
+                Button btn = cardObj.AddComponent<Button>();
+                btn.targetGraphic = bg;
+                cardObj.AddComponent<XOButtonFeedback>();
+                CaroRelic capturedRelic = relic;
+                bool capturedDisabled = isDisabled;
+                btn.onClick.AddListener(() => _onRelicClicked?.Invoke(capturedRelic, capturedDisabled));
+
+                // Top rarity accent bar so tiers stand out cleanly at a glance.
+                GameObject accent = XOUIBuilder.CreateUIObject("RarityAccent", cRT);
+                RectTransform accRT = accent.GetComponent<RectTransform>();
+                accRT.anchorMin = new Vector2(0f, 1f);
+                accRT.anchorMax = new Vector2(1f, 1f);
+                accRT.pivot = new Vector2(0.5f, 1f);
+                accRT.offsetMin = new Vector2(8f, -7f);
+                accRT.offsetMax = new Vector2(-8f, -2f);
+                Image accImg = accent.AddComponent<Image>();
+                accImg.sprite = XOProceduralAssets.PillSprite;
+                accImg.type = Image.Type.Sliced;
+                accImg.color = isDisabled ? XOProceduralAssets.ColMuted : rarityCol;
+                accImg.raycastTarget = false;
+
+                Image iconImg = XOUIBuilder.CreateIconImage(cRT, relic.GetIcon(), new Vector2(0.5f, 1f), new Vector2(0f, -29f), new Vector2(34f, 34f));
+                if (isDisabled) iconImg.color = new Color(1f, 1f, 1f, 0.45f);
+
+                string chipLabel = isDisabled ? $"{relic.name} (OFF)" : relic.name;
+                Text nameTxt = XOUIBuilder.CreateText(cRT, _font, chipLabel, 13, FontStyle.Bold, TextAnchor.LowerCenter);
+                nameTxt.color = isDisabled ? XOProceduralAssets.ColMuted : XOProceduralAssets.ColInk;
+                nameTxt.resizeTextForBestFit = true;
+                nameTxt.resizeTextMinSize = 9;
+                nameTxt.resizeTextMaxSize = 13;
+                nameTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                nameTxt.verticalOverflow = VerticalWrapMode.Truncate;
+                nameTxt.rectTransform.offsetMin = new Vector2(6f, 6f);
+                nameTxt.rectTransform.offsetMax = new Vector2(-6f, -46f);
             }
         }
 
@@ -577,8 +637,8 @@ namespace XOPlayable.UI
                 Place(_playerXRT, 122f, 138f, 400f, 104f);
                 Place(_playerORT, 536f, 138f, 400f, 104f);
                 Place(_rulesChipRT, 950f, 148f, 100f, 76f);
-                Place(_turnBannerRT, 60f, 262f, 960f, 64f);
-                Place(_relicBarRT, 60f, 338f, 960f, 52f);
+                Place(_turnBannerRT, 60f, 252f, 960f, 58f);
+                Place(_relicBarRT, 60f, 320f, 960f, 88f);
                 Place(BoardOuterFrameRT, 80f, 420f, 920f, 920f);
                 Place(_statusBannerRT, 60f, 1364f, 960f, 56f);
                 const float tile = 144f, gap = 18f;
@@ -589,16 +649,16 @@ namespace XOPlayable.UI
             {
                 const float x0 = 1100f, w = 700f;
                 Place(BoardOuterFrameRT, 120f, 130f, 880f, 880f);
-                Place(_backBtnRT, x0, 138f, 76f, 76f);
-                Place(_rulesChipRT, x0 + w - 100f, 138f, 100f, 76f);
-                Place(_playerXRT, x0, 238f, w, 100f);
-                Place(_playerORT, x0, 356f, w, 100f);
-                Place(_turnBannerRT, x0, 478f, w, 64f);
-                Place(_statusBannerRT, x0, 554f, w, 52f);
-                Place(_relicBarRT, x0, 614f, w, 44f);
+                Place(_backBtnRT, x0, 132f, 76f, 72f);
+                Place(_rulesChipRT, x0 + w - 100f, 132f, 100f, 72f);
+                Place(_playerXRT, x0, 216f, w, 92f);
+                Place(_playerORT, x0, 320f, w, 92f);
+                Place(_turnBannerRT, x0, 424f, w, 58f);
+                Place(_statusBannerRT, x0, 492f, w, 48f);
+                Place(_relicBarRT, x0, 552f, w, 96f);
                 float cellW = (w - 48f) / 3f;
                 for (int i = 0; i < _skillCount; i++)
-                    Place(_skillRTs[i], x0 + (cellW + 24f) * (i % 3), 672f + 180f * (i / 3), cellW, 160f);
+                    Place(_skillRTs[i], x0 + (cellW + 24f) * (i % 3), 666f + 178f * (i / 3), cellW, 158f);
             }
 
             ResizeBoardGridCells(boardSize);

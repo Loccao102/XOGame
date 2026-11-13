@@ -344,11 +344,7 @@ namespace XOPlayable.UI
                         StartNewMatch(currentBoardSize);
                 },
                 onReturnToLobby: ReturnToLobby,
-                onOpenCaravanDraft: () =>
-                {
-                    _returnToResultAfterCaravan = true;
-                    OpenCaravanDraftModal();
-                },
+                onOpenCaravanDraft: OpenCaravanShopAfterFloor,
                 onEconomyUpdated: RefreshHeaderAndProgressionUI);
             _resultModals.Build(canvasTransform);
             _relicInfoPopup.RootObj.transform.SetAsLastSibling();
@@ -450,6 +446,7 @@ namespace XOPlayable.UI
         }
 
         public void OpenCaravanDraftModal() => _caravanModal?.Open();
+        public void OpenCaravanShopAfterFloor() => _caravanModal?.OpenAfterFloor();
 
         private void HandleCaravanDismissed()
         {

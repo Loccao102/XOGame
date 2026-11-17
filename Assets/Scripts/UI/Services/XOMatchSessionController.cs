@@ -223,10 +223,19 @@ namespace XOPlayable.UI
                 int moveLimit = XORoguelikeRunManager.GetMoveLimit(blind);
                 if (moveLimit > 0 && XORoguelikeRunManager.PlayerMovesThisMatch >= moveLimit)
                 {
-                    _audio.PlaySfx("lose");
-                    _battle.StatusBannerText.text = $"OUT OF MOVES! Limit of {moveLimit} moves reached!";
-                    _outcomes.ScheduleDelayedModal(0.6f, _outcomes.ProcessPlayerDefeatConsequences);
-                    return;
+                    if (XORoguelikeRunManager.TryUseSecondWind())
+                    {
+                        _audio.PlaySfx("powerup");
+                        _effects.SpawnTacticalCalloutBanner("SECOND WIND!", "+10 hands! The relic is spent.", XOProceduralAssets.ColMint);
+                        _battle.RefreshBattleRelicBar(cfg.Mode);
+                    }
+                    else
+                    {
+                        _audio.PlaySfx("lose");
+                        _battle.StatusBannerText.text = $"OUT OF MOVES! Limit of {moveLimit} moves reached!";
+                        _outcomes.ScheduleDelayedModal(0.6f, _outcomes.ProcessPlayerDefeatConsequences);
+                        return;
+                    }
                 }
             }
 
@@ -509,7 +518,7 @@ namespace XOPlayable.UI
 
                 if (cfg.Mode == GameMode.TowerClimb && blind != null)
                 {
-                    yield return TryExecuteBossEquipmentRoutine(blind);
+                    yield return TryExecuteBossEquipmentRoutine(blind, postMove: false);
                 }
 
                 XOCellPos aiMove = _engine.CalculateAIMove(CellPiece.O, aiDiff, aiProfile);
@@ -530,6 +539,10 @@ namespace XOPlayable.UI
                             ExecuteMove(extraMove.x, extraMove.y);
                         }
                     }
+
+                    // Frost Staff / Omni Crown cast AFTER the boss has moved, so the frozen cell only hampers the player.
+                    if (_engine.State == MatchState.Playing)
+                        yield return TryExecuteBossEquipmentRoutine(blind, postMove: true);
                 }
             }
 
@@ -554,8 +567,10 @@ namespace XOPlayable.UI
             }
         }
 
-        private IEnumerator TryExecuteBossEquipmentRoutine(TowerFloorBlind blind)
+        private IEnumerator TryExecuteBossEquipmentRoutine(TowerFloorBlind blind, bool postMove)
         {
+            bool isFreezeKit = blind.botEquipment == BotEquipmentType.FrostStaff || blind.botEquipment == BotEquipmentType.OmniCrown;
+            if (isFreezeKit != postMove) yield break;
             if (!XOBossKit.CanUseSkill(blind, _store.BotSkillUses, _store.BotLastSkillPly, _engine.MoveHistory.Count)) yield break;
 
             if ((blind.botEquipment == BotEquipmentType.FrostStaff || blind.botEquipment == BotEquipmentType.OmniCrown)

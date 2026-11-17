@@ -157,9 +157,189 @@ namespace XOPlayable.Core
                     type = CaroRelicType.ThawCharm,
                     id = "relic_thaw_charm",
                     name = "Thaw Charm",
-                    description = "Boss freezes on open threat squares thaw after 1 turn instead of 3!",
+                    description = "Boss ice turns on the Boss: a cell it freezes is locked for the Boss only, you can still play it!",
                     rarity = CaroRelicRarity.Common,
                     cost = 25
+                }
+            },
+            {
+                CaroRelicType.RedTalisman,
+                new CaroRelic
+                {
+                    type = CaroRelicType.RedTalisman,
+                    id = "relic_red_talisman",
+                    name = "Red Talisman",
+                    description = "SINGLE USE. When the Boss would win, its winning line is erased and the match goes on!",
+                    rarity = CaroRelicRarity.Legendary,
+                    cost = 60
+                }
+            },
+            {
+                CaroRelicType.CrimsonWard,
+                new CaroRelic
+                {
+                    type = CaroRelicType.CrimsonWard,
+                    id = "relic_crimson_ward",
+                    name = "Crimson Ward",
+                    description = "SINGLE USE. Losing a floor costs no Heart. The ward shatters.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 50
+                }
+            },
+            {
+                CaroRelicType.SecondWind,
+                new CaroRelic
+                {
+                    type = CaroRelicType.SecondWind,
+                    id = "relic_second_wind",
+                    name = "Second Wind",
+                    description = "SINGLE USE. When you run out of hands, gain 10 more.",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 30
+                }
+            },
+            {
+                CaroRelicType.FortuneScroll,
+                new CaroRelic
+                {
+                    type = CaroRelicType.FortuneScroll,
+                    id = "relic_fortune_scroll",
+                    name = "Fortune Scroll",
+                    description = "SINGLE USE. Your next floor victory pays triple coins.",
+                    rarity = CaroRelicRarity.Common,
+                    cost = 25
+                }
+            },
+            {
+                CaroRelicType.OpeningGambit,
+                new CaroRelic
+                {
+                    type = CaroRelicType.OpeningGambit,
+                    id = "relic_opening_gambit",
+                    name = "Opening Gambit",
+                    description = "Your 3rd stone each match grants an extra turn.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 45
+                }
+            },
+            {
+                CaroRelicType.GlassCannon,
+                new CaroRelic
+                {
+                    type = CaroRelicType.GlassCannon,
+                    id = "relic_glass_cannon",
+                    name = "Glass Cannon",
+                    description = "-8 hands, but every 12th stone you place grants an extra turn.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 40
+                }
+            },
+            {
+                CaroRelicType.CursedCoin,
+                new CaroRelic
+                {
+                    type = CaroRelicType.CursedCoin,
+                    id = "relic_cursed_coin",
+                    name = "Cursed Coin",
+                    description = "The Boss plays +150 Elo, but floor rewards are 50% higher.",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 30
+                }
+            },
+            {
+                CaroRelicType.FateDice,
+                new CaroRelic
+                {
+                    type = CaroRelicType.FateDice,
+                    id = "relic_fate_dice",
+                    name = "Fate Dice",
+                    description = "3 gold tiles appear near the center at the start of each match.",
+                    rarity = CaroRelicRarity.Common,
+                    cost = 25
+                }
+            },
+            {
+                CaroRelicType.Haggler,
+                new CaroRelic
+                {
+                    type = CaroRelicType.Haggler,
+                    id = "relic_haggler",
+                    name = "Haggler's Tag",
+                    description = "Relics cost 20% less in the caravan.",
+                    rarity = CaroRelicRarity.Common,
+                    cost = 25
+                }
+            },
+            {
+                CaroRelicType.SiegeRam,
+                new CaroRelic
+                {
+                    type = CaroRelicType.SiegeRam,
+                    id = "relic_siege_ram",
+                    name = "Siege Ram",
+                    description = "Once per match, place a stone on a Rock obstacle and shatter it.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 50
+                }
+            },
+            {
+                CaroRelicType.WarDrum,
+                new CaroRelic
+                {
+                    type = CaroRelicType.WarDrum,
+                    id = "relic_war_drum",
+                    name = "War Drum",
+                    description = "ATTACK. +2 hands for every Attack relic you own (itself included).",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 35
+                }
+            },
+            {
+                CaroRelicType.BulwarkIdol,
+                new CaroRelic
+                {
+                    type = CaroRelicType.BulwarkIdol,
+                    id = "relic_bulwark_idol",
+                    name = "Bulwark Idol",
+                    description = "DEFENCE. Bosses play 40 Elo weaker for every Defence relic you own.",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 35
+                }
+            },
+            {
+                CaroRelicType.MerchantCrown,
+                new CaroRelic
+                {
+                    type = CaroRelicType.MerchantCrown,
+                    id = "relic_merchant_crown",
+                    name = "Merchant's Crown",
+                    description = "ECONOMY. +10% floor rewards for every Economy relic you own.",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 35
+                }
+            },
+            {
+                CaroRelicType.CartographerEye,
+                new CaroRelic
+                {
+                    type = CaroRelicType.CartographerEye,
+                    id = "relic_cartographer_eye",
+                    name = "Cartographer's Eye",
+                    description = "TERRAIN. +1 gold tile near the center for every Terrain relic you own.",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 30
+                }
+            },
+            {
+                CaroRelicType.EmberBrand,
+                new CaroRelic
+                {
+                    type = CaroRelicType.EmberBrand,
+                    id = "relic_ember_brand",
+                    name = "Ember Brand",
+                    description = "ATTACK. Grows: +1 hand for every floor cleared since you equipped it (max 8). Losing a Heart snuffs it out.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 40
                 }
             },
             {
@@ -304,15 +484,15 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#F97316"),
                 bossName = "Thornguard Vane",
                 bossTitle = "Abyssal Warlord",
-                bossElo = 1400,
+                bossElo = 1300,
                 difficulty = AIDifficulty.Boss,
                 bossSkillMaxUses = 2,
                 bossSkillCooldown = 10,
                 botEquipment = BotEquipmentType.ThornArmor,
+                maxPlayerMoves = 80,
                 blindType = BossBlindType.GravityDrop,
                 blindName = "Gravity Drop (15x15)",
-                blindDescription = "15x15 board. Pieces drop to lowest empty column cell! Connect 5 in a row to win!",
-                maxPlayerMoves = 0,
+                blindDescription = "15x15 board. Pieces drop to lowest empty column cell! Connect 5 in a row to win! You have 80 hands.",
                 boardSize = 15,
                 coinReward = 50,
                 variantRule = XOVariantRule.GravityDrop
@@ -326,7 +506,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#3B82F6"),
                 bossName = "Thunder Archon Raiden",
                 bossTitle = "Thunder God",
-                bossElo = 1550,
+                bossElo = 1350,
                 difficulty = AIDifficulty.Boss,
                 bossSkillMaxUses = 1,
                 bossSkillCooldown = 0,
@@ -348,7 +528,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#14B8A6"),
                 bossName = "Shadowblade Kage",
                 bossTitle = "Shadow Assassin",
-                bossElo = 1750,
+                bossElo = 1450,
                 difficulty = AIDifficulty.Boss,
                 bossSkillMaxUses = 2,
                 bossSkillCooldown = 8,
@@ -374,7 +554,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#A855F7"),
                 bossName = "Frost Empress Sylvan",
                 bossTitle = "Eternal Frost Queen",
-                bossElo = 1950,
+                bossElo = 1550,
                 difficulty = AIDifficulty.Boss,
                 bossSkillMaxUses = 2,
                 bossSkillCooldown = 8,
@@ -400,7 +580,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#F59E0B"),
                 bossName = "Overlord Rex",
                 bossTitle = "The Almighty",
-                bossElo = 2200,
+                bossElo = 1700,
                 difficulty = AIDifficulty.Boss,
                 bossSkillMaxUses = 2,
                 bossSkillCooldown = 8,
@@ -424,7 +604,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#F97316"),
                 bossName = "Blast Cartographer Mira",
                 bossTitle = "Mistress of Mines",
-                bossElo = 2250,
+                bossElo = 1850,
                 difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.FlameBlade,
                 bossSkillMaxUses = 2,
@@ -452,7 +632,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#38BDF8"),
                 bossName = "Stormcaller Zephyr",
                 bossTitle = "Lord of Gravity",
-                bossElo = 2300,
+                bossElo = 2000,
                 difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.FrostStaff,
                 bossSkillMaxUses = 2,
@@ -460,8 +640,8 @@ namespace XOPlayable.Core
                 doubleMoveEvery = 8,
                 blindType = BossBlindType.GravityDrop,
                 blindName = "Gravity Siege",
-                blindDescription = "Stones fall to the bottom. Win within 28 moves against a boss that never leaves a free drop!",
-                maxPlayerMoves = 28,
+                blindDescription = "Stones fall to the bottom. Win within 70 moves against a boss that never leaves a free drop!",
+                maxPlayerMoves = 70,
                 boardSize = 15,
                 coinReward = 150,
                 variantRule = XOVariantRule.GravityDrop
@@ -475,7 +655,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#EAB308"),
                 bossName = "Gemini Warden Castor",
                 bossTitle = "Twin-Blade Tyrant",
-                bossElo = 2400,
+                bossElo = 2150,
                 difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.ThunderHammer,
                 bossSkillMaxUses = 1,
@@ -499,7 +679,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#8B5CF6"),
                 bossName = "Tempest Titan Voltrix",
                 bossTitle = "Eye of the Storm",
-                bossElo = 2500,
+                bossElo = 2300,
                 difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.OmniCrown,
                 bossSkillMaxUses = 2,
@@ -524,7 +704,7 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#EF4444"),
                 bossName = "The Architect",
                 bossTitle = "Maker of Boards",
-                bossElo = 2600,
+                bossElo = 2450,
                 difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.OmniCrown,
                 bossSkillMaxUses = 3,

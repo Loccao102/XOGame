@@ -126,3 +126,34 @@ Exit: progress survives a device change, two languages shipped, leaderboard live
 
 
 - Relic shop between floors: clearing a Tower floor now leads to the relic shop (buy or skip, Balatro style). "Next floor" or the close button starts the next fight; losing a floor just offers a rematch.
+
+### Relics v2 prerequisite: difficulty curve (branch `feature/relics-v2`)
+
+- Done: Boss AI strength is now a ladder of knobs by Elo (`XOBossAI.TuneForElo`, level 0-8): search depth and node budget, human-like slips (30% at Elo 1200 down to 0% at 2400), look-ahead defence from level 3, threat-space forced-win detection from level 5. Immediate wins and blocks are played at every level (tested).
+- Done: boss Elo curve lowered for floors 6-15 (1300 ... 2450) and gravity floors get 80 and 70 hands (they were 45 and 28, which made them unwinnable: floor 6 0% -> 25%, floor 12 0% -> 42% for the Elo 2400 proxy).
+- Finding: the remaining 0% floors (7 Gobblet, 8/10/13/15 two-line wins) are a limit of the proxy, not proof of difficulty: neither side's AI plans a second five, so the stalled board ends on hands. Next step is a proxy and boss that understand `RequiredWinLines` and Gobblet gobbling; until then relics are measured on floors 1-6, 9, 11, 12, 14.
+
+### Frost Staff / Thaw Charm (decided: freeze after the boss moves)
+
+- Done: Frost Staff and Omni Crown now cast AFTER the boss move (UI and `BalanceSim`); Flame Blade and Thorn Armor still cast before it. The freeze lasts 2 ticks (locks the cell for one player turn and one boss turn).
+- Finding: freeze length must be even. Odd lengths (1, 3) hand the thawed cell to the boss first: floor 3 player win rate 8% vs 40% with 2 ticks. A player-only freeze is far too strong (5-10%).
+- Done: engine supports one-sided freezes (`FrozenFor`, `FreezeCellFor`, `IsFrozenFor`). Thaw Charm now turns the boss's ice on the boss: the cell is locked for the boss only. This strictly adds options for the player; the proxy cannot show it (deterministic proxy, results flip with any change of path), so judge it with real players.
+
+### Relics v2: 10 new relics (branch `feature/relics-v2`)
+
+- Single use (spent when triggered, freeing the slot): Red Talisman (boss win -> its winning line is erased, 60 coins), Crimson Ward (a lost floor costs no Heart), Second Wind (+10 hands when you run out), Fortune Scroll (next floor win pays triple).
+- Passive / once per match: Opening Gambit (3rd stone = extra turn), Glass Cannon (-8 hands, every 12th stone = extra turn), Cursed Coin (boss +150 Elo, rewards +50%), Fate Dice (3 gold tiles near the center), Haggler's Tag (relics -20%), Siege Ram (once per match place on a Rock, shattering it).
+- Measured by `BalanceSim` (Elo 2400 proxy, floors 2-5, 6, 9, 12, 30 games/cell, +-6.6 on the average): Second Wind +9, Red Talisman +7, Cursed Coin -3 (its coin bonus is not modeled), Fate Dice -3 (coins only), Siege Ram -2 (the proxy never plays on rocks). Tuned after measuring: Glass Cannon every 5th stone was +40 points, every 12th is about +21; Opening Gambit on stone 1 was +19, on stone 3 about +8.
+- Finding: one extra turn is worth roughly +8 to +19 points in this game, far more than any other relic effect. Twin Threat (+19), Counterstrike (+8), Opening Gambit and Glass Cannon are all extra-turn relics; review them together before adding more.
+- Not measurable with the proxy: Crimson Ward, Fortune Scroll, Haggler (run level / economy), Siege Ram, and the coin side of Cursed Coin and Fate Dice.
+
+### Relics v2, item 1: archetypes and synergies (branch `feature/relic-archetypes`)
+
+- Done: every relic belongs to Attack, Defence, Economy or Terrain (`XORelicArchetypes`, 10 / 8 / 7 / 5 relics). Owning 3 of one archetype switches on its set bonus: Attack +4 hands, Defence bosses -100 Elo, Economy +25% floor rewards, Terrain +2 gold tiles.
+- Done: 5 theme relics. War Drum (+2 hands per Attack relic), Bulwark Idol (-40 boss Elo per Defence relic), Merchant's Crown (+10% rewards per Economy relic), Cartographer's Eye (+1 gold tile per Terrain relic), Ember Brand (+1 hand per floor cleared since equipped, max 8, snuffed out by a lost Heart; a Crimson Ward absorbing the loss keeps it).
+- All rules take a "has relic" predicate, so the game, the engine and `BalanceSim` evaluate them identically. `BalanceSim` accepts relic builds as `A+B+C`.
+- Not done yet: showing the archetype tag and set progress in the caravan and relic bar UI.
+- Measured (`BalanceSim`, Elo 2400 proxy, floors 2-5 and 9, 30 games/cell, +-8): single theme relics +0 to +3 (War Drum +3, Ember Brand +3, Cartographer's Eye +2, Bulwark Idol 0), Defence build (Bulwark Idol + Thaw Charm + Overlord Crown) +2, Attack build (War Drum + Hourglass + Twin Threat) +33, extra-turn build (Twin Threat + Counterstrike + Glass Cannon) +43.
+- Fix: relic extra turns now share a cap of 2 per match (`XORoguelikeRunState.RelicExtraTurnCap`). The extra-turn build drops from +43 to +19.
+- Finding: most simulated losses are hand-outs, so hands relics look strong in the sim (War Drum + Hourglass + Twin Threat still +33, 16 bonus hands). Defence relics look weak because their value is surviving a loss, which the proxy rarely reaches. Re-check both with human playtests before changing numbers.
+

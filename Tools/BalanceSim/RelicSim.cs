@@ -14,12 +14,15 @@ internal static class RelicSim
     {
         CaroRelicType.DiagonalPrism, CaroRelicType.TwinThreat, CaroRelicType.GuardianAegis, CaroRelicType.ShatterHammer,
         CaroRelicType.VampireFang, CaroRelicType.CrownOfOmni, CaroRelicType.ThawCharm, CaroRelicType.Counterstrike,
-        CaroRelicType.Hourglass, CaroRelicType.MinePlanter
+        CaroRelicType.Hourglass, CaroRelicType.MinePlanter,
+        CaroRelicType.RedTalisman, CaroRelicType.SecondWind, CaroRelicType.OpeningGambit, CaroRelicType.GlassCannon,
+        CaroRelicType.CursedCoin, CaroRelicType.FateDice, CaroRelicType.SiegeRam
     };
 
     private static readonly CaroRelicType[] NotSimulated =
     {
-        CaroRelicType.KnightStep, CaroRelicType.BountyHunter, CaroRelicType.AlchemistStone, CaroRelicType.ChronoPocket, CaroRelicType.Telescope
+        CaroRelicType.KnightStep, CaroRelicType.BountyHunter, CaroRelicType.AlchemistStone, CaroRelicType.ChronoPocket, CaroRelicType.Telescope,
+        CaroRelicType.CrimsonWard, CaroRelicType.FortuneScroll, CaroRelicType.Haggler
     };
 
     private static float ProxySlip = 0.08f;
@@ -32,7 +35,7 @@ internal static class RelicSim
         int[] floors = args.Length > 3 ? args[3].Split(',').Select(int.Parse).ToArray() : new[] { 3, 6, 8, 12, 15 };
         if (args.Length > 4) ProxySlip = float.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture);
         bool baselineOnly = args.Length > 5 && args[5] == "baseline";
-        HashSet<string> only = (args.Length > 5 && args[5] != "baseline" && args[5] != "all") ? new HashSet<string>(args[5].Split(',')) : null;
+        List<string> only = (args.Length > 5 && args[5] != "baseline" && args[5] != "all") ? args[5].Split(',').ToList() : null;
 
         Console.WriteLine($"games/cell={games}  proxy Elo={proxyElo} slip={ProxySlip}  floors={string.Join(",", floors)}  (win% of the player proxy; draws and hand-outs count as losses)");
         Console.Write("relic".PadRight(16));
@@ -40,7 +43,14 @@ internal static class RelicSim
         Console.WriteLine("    avg   delta  +-95%");
 
         var sets = new List<(string name, HashSet<CaroRelicType> relics)> { ("(baseline)", new HashSet<CaroRelicType>()) };
-        if (!baselineOnly) foreach (var r in Simulated.Where(x => only == null || only.Contains(x.ToString()))) sets.Add((r.ToString(), new HashSet<CaroRelicType> { r }));
+        if (!baselineOnly)
+        {
+            if (only == null)
+                foreach (var r in Simulated) sets.Add((r.ToString(), new HashSet<CaroRelicType> { r }));
+            else
+                foreach (string token in only)
+                    sets.Add((token, new HashSet<CaroRelicType>(token.Split('+').Select(n => (CaroRelicType)Enum.Parse(typeof(CaroRelicType), n)))));
+        }
 
         double baseAvg = 0;
         foreach (var (name, relics) in sets)
@@ -65,19 +75,30 @@ internal static class RelicSim
     }
 
     /// <summary>Plays one floor. Returns true when the proxy (X) wins.</summary>
-    private static bool PlayFloor(TowerFloorBlind blind, HashSet<CaroRelicType> relics, int proxyElo, int seed)
+    private static bool PlayFloor(TowerFloorBlind catalogBlind, HashSet<CaroRelicType> relicSet, int proxyElo, int seed)
     {
+        // single-use relics are spent during the game, so every game works on its own copy
+        var relics = new HashSet<CaroRelicType>(relicSet);
+        TowerFloorBlind blind = XORelicArchetypes.ModifyBlind(catalogBlind, t => relics.Contains(t));
+        int ember = relics.Contains(CaroRelicType.EmberBrand) ? Math.Min(XORelicArchetypes.EmberMaxGrowth, catalogBlind.floorNumber - 1) : 0; // as if equipped from floor 1
         var e = new XOCaroEngine(blind.boardSize, 5);
         e.IsTowerClimb = true;
         e.RelicQuery = t => relics.Contains(t);
+        e.RelicConsumed = t => relics.Remove(t);
         e.Initialize(blind.boardSize, 5, spawnSpecialTiles: true, variant: blind.variantRule, specialTilesSeed: seed, floorNumber: blind.floorNumber, isTowerClimb: true);
         e.RequiredWinLines = blind.requiredWinLines;
         e.SetRandomSeed(seed);
 
         XOBotProfile bossProfile = XOBossKit.MakeProfile(blind);
         var proxyProfile = new XOBotProfile { eloRating = proxyElo, baseDifficulty = AIDifficulty.Boss };
-        int limit = XORoguelikeRunState.ComputeMoveLimit(blind, relics.Contains(CaroRelicType.Hourglass));
+        int bonusHands = 0;
+        int limit = XORoguelikeRunState.ComputeMoveLimit(blind, relics.Contains(CaroRelicType.Hourglass), relics.Contains(CaroRelicType.GlassCannon), bonusHands + XORelicArchetypes.HandsBonus(relics.Contains, ember));
+        if (int.TryParse(Environment.GetEnvironmentVariable("XO_HANDS"), out int handsOverride)) limit = handsOverride;
 
+        if (int.TryParse(Environment.GetEnvironmentVariable("XO_FREEZE_TURNS"), out int ft)) XOCaroSkillsAndRelics.BossFreezeTurns = ft;
+        if (long.TryParse(Environment.GetEnvironmentVariable("XO_FREEZE_MIN"), out long fm)) XOCaroSkillsAndRelics.BossFreezeThreatMin = fm;
+        if (int.TryParse(Environment.GetEnvironmentVariable("XO_GC"), out int gc)) XOCaroEngine.GlassCannonEvery = gc;
+        if (int.TryParse(Environment.GetEnvironmentVariable("XO_OG"), out int og)) XOCaroEngine.OpeningGambitStone = og;
         var st = new SimState();
         var shiftRng = new XORandomStream(seed + 99);
         var proxyRng = new XORandomStream(seed + 7);   // human-like noise: random opening + occasional slip, same per seed across relic sets
@@ -110,13 +131,21 @@ internal static class RelicSim
                 if (!res.Placed) { Dbg(blind, seed, relics, "early-exit#2 state=" + e.State + " plies=" + e.MoveHistory.Count + " xMoves=" + st.xMoves); return false; }
                 st.xMoves++;
                 AfterPlacement(e, blind, relics, st, shiftRng, CellPiece.X, res.LandingCell);
-                if (e.State == MatchState.Playing && e.CurrentTurn == CellPiece.O && st.xMoves >= limit) { Dbg(blind, seed, relics, "early-exit#3 state=" + e.State + " plies=" + e.MoveHistory.Count + " xMoves=" + st.xMoves); return false; } // out of hands
+                if (e.State == MatchState.Playing && st.xMoves >= limit)
+                {
+                    if (relics.Remove(CaroRelicType.SecondWind))   // single use: +10 hands, as in XOMatchSessionController
+                    {
+                        bonusHands += 10;
+                        limit = XORoguelikeRunState.ComputeMoveLimit(blind, relics.Contains(CaroRelicType.Hourglass), relics.Contains(CaroRelicType.GlassCannon), bonusHands + XORelicArchetypes.HandsBonus(relics.Contains, ember));
+                    }
+                    else { Dbg(blind, seed, relics, "out of hands xMoves=" + st.xMoves); return false; }
+                }
             }
             else
             {
                 if (relics.Contains(CaroRelicType.GuardianAegis)) e.TryExecuteGuardianAegis(out _);
-                bool freezeAfter = Environment.GetEnvironmentVariable("XO_FREEZE_AFTER") == "1";
-                if (!freezeAfter) BossSkill(e, blind, st);
+                bool freezeAfter = Environment.GetEnvironmentVariable("XO_FREEZE_BEFORE") != "1";
+                BossSkill(e, blind, st, postMove: false, freezeAfter);
 
                 XOCellPos m = e.CalculateAIMove(CellPiece.O, blind.difficulty, bossProfile);
                 if (!m.IsValid) { Dbg(blind, seed, relics, "early-exit#4 state=" + e.State + " plies=" + e.MoveHistory.Count + " xMoves=" + st.xMoves); return false; }
@@ -124,7 +153,7 @@ internal static class RelicSim
                 if (!res.Placed) { Dbg(blind, seed, relics, "early-exit#5 state=" + e.State + " plies=" + e.MoveHistory.Count + " xMoves=" + st.xMoves); return false; }
                 AfterPlacement(e, blind, relics, st, shiftRng, CellPiece.O, res.LandingCell);
 
-                if (freezeAfter && e.State == MatchState.Playing) BossSkill(e, blind, st);
+                if (e.State == MatchState.Playing) BossSkill(e, blind, st, postMove: true, freezeAfter);
                 if (e.State == MatchState.Playing && XOBossKit.IsDoubleMoveDue(blind, e.MoveHistory.Count))
                 {
                     XOCellPos extra = e.CalculateAIMove(CellPiece.O, blind.difficulty, bossProfile);
@@ -152,15 +181,18 @@ internal static class RelicSim
         public bool shatterUsed, phoenixUsed, shiftDone;
     }
 
-    private static void BossSkill(XOCaroEngine e, TowerFloorBlind b, SimState st)
+    private static void BossSkill(XOCaroEngine e, TowerFloorBlind b, SimState st, bool postMove, bool freezeAfter)
     {
+        bool isFreezeKit = b.botEquipment == BotEquipmentType.FrostStaff || b.botEquipment == BotEquipmentType.OmniCrown;
+        bool castNow = (isFreezeKit && freezeAfter) ? postMove : !postMove;
+        if (!castNow) return;
         if (!XOBossKit.CanUseSkill(b, st.skillUses, st.lastSkillPly, e.MoveHistory.Count)) return;
         bool used = false;
         if ((b.botEquipment == BotEquipmentType.FrostStaff || b.botEquipment == BotEquipmentType.OmniCrown)
             && e.TryExecuteBotCounterFreeze(new XOBotProfile { counterSkill = BotCounterSkill.CryoFreeze }, out _)) used = true;
         else if (b.botEquipment == BotEquipmentType.FlameBlade && e.TryExecuteBotFlameBlade(out _)) used = true;
         else if (b.botEquipment == BotEquipmentType.ThornArmor && e.TryExecuteBotThornArmor(out _)) used = true;
-        if (used) { st.skillUses++; st.lastSkillPly = e.MoveHistory.Count; }
+        if (used) { st.skillUses++; st.lastSkillPly = e.MoveHistory.Count; if (Environment.GetEnvironmentVariable("XO_DBG") == "1") Console.Error.WriteLine($"    skill used at ply {e.MoveHistory.Count} (kit {b.botEquipment})"); }
     }
 
     /// <summary>Mirror of HandleTowerPostMoveEvents plus the Phoenix Sigil check from HandleOpponentWin.</summary>
@@ -171,6 +203,8 @@ internal static class RelicSim
             st.phoenixUsed = true;
             if (e.IncinerateLastWinningPiece(out _, freezeTurns: 2)) return; // run saved, match continues
         }
+
+        if (e.State == MatchState.OWon && e.TryExecuteRedTalisman(out _)) return; // single use, spent through RelicConsumed
 
         if (mover == CellPiece.X && relics.Contains(CaroRelicType.ShatterHammer) && !st.shatterUsed)
             if (e.TryExecuteShatterHammer(cell.x, cell.y, out _)) st.shatterUsed = true;

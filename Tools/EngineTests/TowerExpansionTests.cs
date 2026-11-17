@@ -202,6 +202,395 @@ namespace XOPlayable.Tests
             Assert.AreEqual(12, a.floorNumber);
         }
 
+        [Test] public void BossTuning_GrowsMonotonicallyWithElo()
+        {
+            XOBossAI.Tuning prev = XOBossAI.TuneForElo(1000);
+            for (int elo = 1100; elo <= 2800; elo += 100)
+            {
+                XOBossAI.Tuning t = XOBossAI.TuneForElo(elo);
+                Assert.IsTrue(t.VcfDepth >= prev.VcfDepth && t.Breadth >= prev.Breadth && t.MoveNodes >= prev.MoveNodes, $"elo {elo}");
+                Assert.IsTrue(t.Blunder <= prev.Blunder, $"elo {elo} blunder rises");
+                prev = t;
+            }
+            Assert.IsTrue(XOBossAI.TuneForElo(1250).Blunder > 0.2f);
+            Assert.AreEqual(0f, XOBossAI.TuneForElo(2450).Blunder);
+            Assert.IsFalse(XOBossAI.TuneForElo(1250).DefendVcf);
+            Assert.IsTrue(XOBossAI.TuneForElo(2000).ThreatSpace);
+        }
+
+        [Test] public void WeakBoss_NeverMissesAWinOrABlock_EvenWhenSlipping()
+        {
+            for (int seed = 1; seed <= 40; seed++)
+            {
+                var win = New();
+                win.SetRandomSeed(seed);
+                P(win, 0, 0); P(win, 7, 3); P(win, 0, 2); P(win, 7, 4); P(win, 0, 4); P(win, 7, 5); P(win, 14, 14); P(win, 7, 6); P(win, 14, 12);
+                XOCellPos m = win.CalculateAIMove(CellPiece.O, AIDifficulty.Boss, Boss(1250));
+                Assert.IsTrue(m.x == 7 && (m.y == 2 || m.y == 7), $"seed {seed}: no win ({m.x},{m.y})");
+
+                var block = New();
+                block.SetRandomSeed(seed);
+                P(block, 7, 3); P(block, 0, 0); P(block, 7, 4); P(block, 0, 2); P(block, 7, 5); P(block, 14, 14); P(block, 7, 6); P(block, 14, 12);
+                XOCellPos b = block.CalculateAIMove(CellPiece.O, AIDifficulty.Boss, Boss(1250));
+                Assert.IsTrue(b.x == 7 && (b.y == 2 || b.y == 7), $"seed {seed}: no block ({b.x},{b.y})");
+            }
+        }
+
+        [Test] public void GravityFloors_HaveRoomToWin()
+        {
+            foreach (var f in XORoguelikeCatalog.FloorBlinds)
+                if (f.variantRule == XOVariantRule.GravityDrop)
+                    Assert.IsTrue(XORoguelikeRunState.ComputeMoveLimit(f, false) >= 60, $"floor {f.floorNumber} gravity needs >= 60 hands");
+        }
+
+        [Test] public void FreezeCellFor_BlocksOnlyTheNamedSide_AndThaws()
+        {
+            var e = New();
+            Assert.IsTrue(e.FreezeCellFor(7, 7, 2, CellPiece.X));
+            Assert.IsFalse(e.CanPlaceForPiece(7, 7, CellPiece.X));
+            Assert.IsTrue(e.CanPlaceForPiece(7, 7, CellPiece.O));
+            P(e, 0, 0); P(e, 0, 2);   // two placements tick the freeze down
+            Assert.IsTrue(e.CanPlaceForPiece(7, 7, CellPiece.X), "thawed");
+        }
+
+        private static XOCaroEngine OpenThreeForX(bool thaw)
+        {
+            var e = New();
+            e.IsTowerClimb = true;
+            e.RelicQuery = r => thaw && r == CaroRelicType.ThawCharm;
+            P(e, 7, 6); P(e, 0, 0); P(e, 7, 7); P(e, 0, 2); P(e, 7, 5); // X open three, O to move
+            return e;
+        }
+
+        private static XOCellPos FindFrozen(XOCaroEngine e)
+        {
+            for (int r = 0; r < e.BoardSize; r++)
+                for (int c = 0; c < e.BoardSize; c++)
+                    if (e.FrozenTurns[r, c] > 0) return new XOCellPos(r, c);
+            return XOCellPos.Invalid;
+        }
+
+        [Test] public void BossFreeze_Classic_LocksBothSides()
+        {
+            var e = OpenThreeForX(false);
+            Assert.IsTrue(e.TryExecuteBotCounterFreeze(new XOBotProfile { counterSkill = BotCounterSkill.CryoFreeze }, out XOCellPos cell));
+            Assert.IsTrue(cell.IsValid);
+            Assert.AreEqual(XOCaroSkillsAndRelics.BossFreezeTurns, e.FrozenTurns[cell.x, cell.y]);
+            Assert.IsFalse(e.CanPlaceForPiece(cell.x, cell.y, CellPiece.X));
+            Assert.IsFalse(e.CanPlaceForPiece(cell.x, cell.y, CellPiece.O));
+        }
+
+        [Test] public void BossFreeze_WithThawCharm_LocksOnlyTheBoss()
+        {
+            var e = OpenThreeForX(true);
+            Assert.IsTrue(e.TryExecuteBotCounterFreeze(new XOBotProfile { counterSkill = BotCounterSkill.CryoFreeze }, out XOCellPos cell));
+            Assert.IsTrue(e.CanPlaceForPiece(cell.x, cell.y, CellPiece.X), "player may still play the frozen cell");
+            Assert.IsFalse(e.CanPlaceForPiece(cell.x, cell.y, CellPiece.O), "boss is locked out");
+        }
+
+
+        private static XOCaroEngine TowerEngine(params CaroRelicType[] relics)
+        {
+            var set = new HashSet<CaroRelicType>(relics);
+            var e = new XOCaroEngine(15, 5);
+            e.IsTowerClimb = true;
+            e.RelicQuery = r => set.Contains(r);
+            e.RelicConsumed = r => set.Remove(r);
+            e.Initialize(15, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: true);
+            return e;
+        }
+
+        private static void BossWinsRow(XOCaroEngine e)
+        {
+            P(e, 0, 0); P(e, 7, 3); P(e, 0, 2); P(e, 7, 4); P(e, 0, 4); P(e, 7, 5); P(e, 14, 14); P(e, 7, 6); P(e, 14, 12);
+            P(e, 7, 7);
+        }
+
+        [Test] public void RedTalisman_ErasesTheWinningLine_AndIsSpent()
+        {
+            int spent = 0;
+            var e = TowerEngine(CaroRelicType.RedTalisman);
+            e.RelicConsumed = r => spent++;
+            BossWinsRow(e);
+            Assert.AreEqual(MatchState.OWon, e.State);
+
+            Assert.IsTrue(e.TryExecuteRedTalisman(out List<XOCellPos> erased));
+            Assert.AreEqual(5, erased.Count);
+            Assert.AreEqual(MatchState.Playing, e.State);
+            Assert.AreEqual(CellPiece.X, e.CurrentTurn);
+            foreach (XOCellPos c in erased) Assert.AreEqual(CellPiece.Empty, e.Board[c.x, c.y]);
+            Assert.AreEqual(1, spent);
+            Assert.IsFalse(e.TryExecuteRedTalisman(out _), "match is no longer lost");
+        }
+
+        [Test] public void RedTalisman_DoesNothingWithoutTheRelicOrWithoutALoss()
+        {
+            var e = TowerEngine();
+            BossWinsRow(e);
+            Assert.IsFalse(e.TryExecuteRedTalisman(out _));
+            Assert.AreEqual(MatchState.OWon, e.State);
+
+            var f = TowerEngine(CaroRelicType.RedTalisman);
+            P(f, 7, 7);
+            Assert.IsFalse(f.TryExecuteRedTalisman(out _));
+        }
+
+        // Places X stones on scattered cells (never in a line) with O answering in between, calling `after` once per X stone.
+        private static void ScatterX(XOCaroEngine e, int stones, System.Action<int> afterXStone)
+        {
+            for (int i = 0; i < stones; i++)
+            {
+                P(e, i, (4 * i) % 15);
+                afterXStone(i + 1);
+                if (e.CurrentTurn == CellPiece.O) P(e, i, (4 * i + 2) % 15);
+            }
+        }
+
+        [Test] public void OpeningGambit_GrantsOneExtraTurnOnTheThirdStone()
+        {
+            var e = TowerEngine(CaroRelicType.OpeningGambit);
+            var turnAfter = new List<CellPiece>();
+            ScatterX(e, 5, n => turnAfter.Add(e.CurrentTurn));
+            Assert.AreEqual(CellPiece.O, turnAfter[0]);
+            Assert.AreEqual(CellPiece.O, turnAfter[1]);
+            Assert.AreEqual(CellPiece.X, turnAfter[2], "3rd stone: extra turn");
+            Assert.AreEqual(CellPiece.O, turnAfter[3], "only once per match");
+            Assert.AreEqual(CellPiece.O, turnAfter[4]);
+        }
+
+        [Test] public void GlassCannon_EveryTwelfthStoneGrantsAnExtraTurn()
+        {
+            var e = TowerEngine(CaroRelicType.GlassCannon);
+            var turnAfter = new List<CellPiece>();
+            ScatterX(e, 12, n => turnAfter.Add(e.CurrentTurn));
+            for (int n = 1; n < 12; n++) Assert.AreEqual(CellPiece.O, turnAfter[n - 1], $"stone {n}");
+            Assert.AreEqual(CellPiece.X, turnAfter[11], "12th stone grants the extra turn");
+        }
+
+        [Test] public void FateDice_AddsThreeGoldTilesNearTheCenter()
+        {
+            int Gold(XOCaroEngine e)
+            {
+                int n = 0, mid = e.BoardSize / 2;
+                for (int r = mid - 3; r <= mid + 3; r++)
+                    for (int c = mid - 3; c <= mid + 3; c++)
+                        if (e.SpecialTiles[r, c] == SpecialTileType.GoldBonus) n++;
+                return n;
+            }
+            XOCaroEngine Make(bool dice)
+            {
+                var e = new XOCaroEngine(15, 5);
+                e.IsTowerClimb = true;
+                e.RelicQuery = r => dice && r == CaroRelicType.FateDice;
+                e.Initialize(15, 5, spawnSpecialTiles: true, variant: XOVariantRule.ClassicCaro, specialTilesSeed: 321, floorNumber: 4, isTowerClimb: true);
+                return e;
+            }
+            Assert.AreEqual(Gold(Make(false)) + 3, Gold(Make(true)));
+        }
+
+        [Test] public void SiegeRam_ShattersOneRockPerMatch_AndOnlyForThePlayer()
+        {
+            var e = TowerEngine(CaroRelicType.SiegeRam);
+            e.SpecialTiles[7, 7] = SpecialTileType.RockObstacle;
+            e.SpecialTiles[9, 9] = SpecialTileType.RockObstacle;
+            Assert.IsTrue(e.CanPlaceForPiece(7, 7, CellPiece.X));
+            Assert.IsFalse(e.CanPlaceForPiece(7, 7, CellPiece.O), "boss cannot use the ram");
+            P(e, 7, 7);
+            Assert.AreEqual(CellPiece.X, e.Board[7, 7]);
+            Assert.AreEqual(SpecialTileType.None, e.SpecialTiles[7, 7]);
+            Assert.IsFalse(e.CanPlaceForPiece(9, 9, CellPiece.X), "once per match");
+
+            var plain = TowerEngine();
+            plain.SpecialTiles[7, 7] = SpecialTileType.RockObstacle;
+            Assert.IsFalse(plain.CanPlaceForPiece(7, 7, CellPiece.X));
+        }
+
+        [Test] public void SingleUseRelics_AreSpentAndModifyTheRun()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(11111);
+            foreach (var r in new[] { CaroRelicType.CrimsonWard, CaroRelicType.SecondWind, CaroRelicType.FortuneScroll })
+                Assert.IsTrue(run.EquipRelic(r), r.ToString());
+
+            var blind = new TowerFloorBlind { maxPlayerMoves = 30, coinReward = 100 };
+            Assert.AreEqual(30, run.GetMoveLimit(blind));
+            Assert.IsTrue(run.TryUseSecondWind());
+            Assert.AreEqual(40, run.GetMoveLimit(blind));
+            Assert.IsFalse(run.TryUseSecondWind(), "spent");
+
+            Assert.AreEqual(300, run.GetFloorReward(blind));
+            Assert.AreEqual(100, run.GetFloorReward(blind), "scroll spent");
+
+            int lives = run.Lives;
+            Assert.IsFalse(run.LoseHeart());
+            Assert.AreEqual(lives, run.Lives, "Crimson Ward absorbed the loss");
+            Assert.IsTrue(run.ConsumeHeartWardNotice());
+            Assert.IsFalse(run.ConsumeHeartWardNotice(), "notice shows once");
+            run.LoseHeart();
+            Assert.AreEqual(lives - 1, run.Lives, "ward is gone");
+
+            run.ResetMatchState();
+            Assert.AreEqual(30, run.GetMoveLimit(blind), "bonus hands last one match");
+        }
+
+        [Test] public void Haggler_CursedCoin_GlassCannon_ChangeNumbers()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(22222);
+            var relic = new CaroRelic { cost = 50 };
+            Assert.AreEqual(50, run.GetRelicPrice(relic));
+            run.EquipRelic(CaroRelicType.Haggler);
+            Assert.AreEqual(40, run.GetRelicPrice(relic));
+
+            run.CurrentFloor = 6;
+            TowerFloorBlind before = run.GetActiveBlind();
+            int elo = before.bossElo, coins = before.coinReward;
+            run.EquipRelic(CaroRelicType.CursedCoin);
+            TowerFloorBlind after = run.GetActiveBlind();
+            Assert.AreEqual(elo + 150, after.bossElo);
+            Assert.AreEqual(coins * 3 / 2, after.coinReward);
+
+            Assert.AreEqual(37, XORoguelikeRunState.ComputeMoveLimit(new TowerFloorBlind(), false, true));
+            Assert.AreEqual(12, XORoguelikeRunState.ComputeMoveLimit(new TowerFloorBlind { maxPlayerMoves = 16 }, false, true), "never below 12");
+        }
+
+        [Test] public void NewRelics_AreInTheCatalog_WithSingleUseMarked()
+        {
+            foreach (var t in new[] { CaroRelicType.RedTalisman, CaroRelicType.CrimsonWard, CaroRelicType.SecondWind, CaroRelicType.FortuneScroll })
+                Assert.IsTrue(XORoguelikeCatalog.GetRelicData(t).description.StartsWith("SINGLE USE"), t.ToString());
+            Assert.IsTrue(Enum.GetValues(typeof(CaroRelicType)).Length >= 25);
+        }
+
+        private static System.Func<CaroRelicType, bool> Has(params CaroRelicType[] r)
+        {
+            var set = new HashSet<CaroRelicType>(r);
+            return set.Contains;
+        }
+
+        [Test] public void Archetypes_EveryRelicBelongsToOne_AndEachGroupHasDepth()
+        {
+            var counts = new Dictionary<RelicArchetype, int>();
+            foreach (CaroRelicType t in Enum.GetValues(typeof(CaroRelicType)))
+            {
+                RelicArchetype a = XORelicArchetypes.Of(t);
+                Assert.IsTrue(a != RelicArchetype.None, t + " has no archetype");
+                counts[a] = counts.ContainsKey(a) ? counts[a] + 1 : 1;
+            }
+            foreach (RelicArchetype a in new[] { RelicArchetype.Attack, RelicArchetype.Defence, RelicArchetype.Economy, RelicArchetype.Terrain })
+                Assert.IsTrue(counts[a] >= 5, a + " has only " + counts[a]);
+        }
+
+        [Test] public void Archetypes_SetBonusesNeedThreeOfAKind()
+        {
+            Assert.IsFalse(XORelicArchetypes.HasSet(Has(CaroRelicType.TwinThreat, CaroRelicType.Counterstrike), RelicArchetype.Attack));
+            Assert.IsTrue(XORelicArchetypes.HasSet(Has(CaroRelicType.TwinThreat, CaroRelicType.Counterstrike, CaroRelicType.GlassCannon), RelicArchetype.Attack));
+            Assert.AreEqual(0, XORelicArchetypes.HandsBonus(Has(CaroRelicType.TwinThreat, CaroRelicType.Counterstrike), 0));
+            Assert.AreEqual(4, XORelicArchetypes.HandsBonus(Has(CaroRelicType.TwinThreat, CaroRelicType.Counterstrike, CaroRelicType.GlassCannon), 0));
+        }
+
+        [Test] public void Archetypes_ThemeRelicsScaleWithTheirGroup()
+        {
+            Assert.AreEqual(2, XORelicArchetypes.HandsBonus(Has(CaroRelicType.WarDrum), 0));
+            // War Drum + Hourglass + Twin Threat: 3 Attack relics -> set (+4) and +2 each (+6)
+            Assert.AreEqual(10, XORelicArchetypes.HandsBonus(Has(CaroRelicType.WarDrum, CaroRelicType.Hourglass, CaroRelicType.TwinThreat), 0));
+            Assert.AreEqual(8, XORelicArchetypes.HandsBonus(Has(CaroRelicType.EmberBrand), 99), "Ember is capped at 8");
+
+            Assert.AreEqual(-40, XORelicArchetypes.BossEloDelta(Has(CaroRelicType.BulwarkIdol)));
+            Assert.AreEqual(-220, XORelicArchetypes.BossEloDelta(Has(CaroRelicType.BulwarkIdol, CaroRelicType.ThawCharm, CaroRelicType.CrownOfOmni)));
+            Assert.AreEqual(150, XORelicArchetypes.BossEloDelta(Has(CaroRelicType.CursedCoin)));
+
+            Assert.AreEqual(10, XORelicArchetypes.RewardPercent(Has(CaroRelicType.MerchantCrown)));
+            Assert.AreEqual(55, XORelicArchetypes.RewardPercent(Has(CaroRelicType.MerchantCrown, CaroRelicType.KnightStep, CaroRelicType.AlchemistStone)));
+
+            Assert.AreEqual(1, XORelicArchetypes.BonusGoldTiles(Has(CaroRelicType.CartographerEye)));
+            Assert.AreEqual(8, XORelicArchetypes.BonusGoldTiles(Has(CaroRelicType.CartographerEye, CaroRelicType.FateDice, CaroRelicType.MinePlanter)));
+        }
+
+        [Test] public void ModifyBlind_CopiesAndClampsElo()
+        {
+            var b = new TowerFloorBlind { bossElo = 650, coinReward = 100 };
+            Assert.IsTrue(ReferenceEquals(b, XORelicArchetypes.ModifyBlind(b, Has())), "no relics: same object");
+            var m = XORelicArchetypes.ModifyBlind(b, Has(CaroRelicType.BulwarkIdol, CaroRelicType.ThawCharm, CaroRelicType.CrownOfOmni));
+            Assert.AreEqual(600, m.bossElo, "never below 600");
+            Assert.AreEqual(650, b.bossElo);
+        }
+
+        [Test] public void RunState_ActiveBlindFollowsRelicSynergies()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(33333);
+            run.CurrentFloor = 8;
+            int elo = run.GetActiveBlind().bossElo, coins = run.GetActiveBlind().coinReward;
+            run.EquipRelic(CaroRelicType.MerchantCrown);
+            run.EquipRelic(CaroRelicType.KnightStep);
+            run.EquipRelic(CaroRelicType.AlchemistStone);
+            Assert.AreEqual(coins * 155 / 100, run.GetActiveBlind().coinReward, "Economy set + Merchant's Crown");
+            Assert.AreEqual(elo, run.GetActiveBlind().bossElo);
+        }
+
+        [Test] public void EmberBrand_GrowsPerFloor_AndIsSnuffedByALostHeart()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(44444);
+            run.EquipRelic(CaroRelicType.EmberBrand);
+            run.CurrentFloor = 2;
+            run.CurrentFloor = 3;
+            run.CurrentFloor = 4;
+            Assert.AreEqual(3, run.EmberGrowth);
+            run.CurrentFloor = 4;
+            Assert.AreEqual(3, run.EmberGrowth, "re-setting the same floor does not grow it");
+            run.LoseHeart();
+            Assert.AreEqual(0, run.EmberGrowth);
+
+            var warded = new XORoguelikeRunState();
+            warded.StartNewRun(55555);
+            warded.EquipRelic(CaroRelicType.EmberBrand);
+            warded.EquipRelic(CaroRelicType.CrimsonWard);
+            warded.CurrentFloor = 2;
+            warded.LoseHeart();
+            Assert.AreEqual(1, warded.EmberGrowth, "the ward absorbed the loss, the brand survives");
+        }
+
+        [Test] public void Terrain_Cartographer_AddsGoldTilesAtMatchStart()
+        {
+            int Gold(XOCaroEngine e)
+            {
+                int n = 0, mid = e.BoardSize / 2;
+                for (int r = mid - 3; r <= mid + 3; r++)
+                    for (int c = mid - 3; c <= mid + 3; c++)
+                        if (e.SpecialTiles[r, c] == SpecialTileType.GoldBonus) n++;
+                return n;
+            }
+            XOCaroEngine Make(params CaroRelicType[] relics)
+            {
+                var set = new HashSet<CaroRelicType>(relics);
+                var e = new XOCaroEngine(15, 5);
+                e.IsTowerClimb = true;
+                e.RelicQuery = set.Contains;
+                e.Initialize(15, 5, spawnSpecialTiles: true, variant: XOVariantRule.ClassicCaro, specialTilesSeed: 777, floorNumber: 4, isTowerClimb: true);
+                return e;
+            }
+            int baseline = Gold(Make());
+            Assert.AreEqual(baseline + 1, Gold(Make(CaroRelicType.CartographerEye)));
+            Assert.AreEqual(baseline + 8, Gold(Make(CaroRelicType.CartographerEye, CaroRelicType.FateDice, CaroRelicType.MinePlanter)));
+        }
+
+        [Test] public void RelicExtraTurns_ShareACapOfTwoPerMatch()
+        {
+            var e = TowerEngine(CaroRelicType.Counterstrike, CaroRelicType.OpeningGambit, CaroRelicType.GlassCannon);
+            Assert.IsFalse(e.TryCheckCounterstrike(14000));
+            Assert.IsTrue(e.TryCheckCounterstrike(22000), "1st relic extra turn");
+            var f = TowerEngine(CaroRelicType.Counterstrike, CaroRelicType.OpeningGambit);
+            P(f, 0, 0); P(f, 0, 2); P(f, 4, 4); P(f, 4, 6);
+            P(f, 8, 8);
+            Assert.AreEqual(CellPiece.X, f.CurrentTurn, "Opening Gambit on the 3rd stone");
+            Assert.IsTrue(f.TryCheckCounterstrike(22000), "2nd relic extra turn");
+            Assert.AreEqual(2, f.ActiveRunStateForTests.RelicExtraTurnsThisMatch);
+            var g = TowerEngine(CaroRelicType.Counterstrike);
+            g.ActiveRunStateForTests.RelicExtraTurnsThisMatch = XORoguelikeRunState.RelicExtraTurnCap;
+            Assert.IsFalse(g.TryCheckCounterstrike(150000), "cap reached");
+        }
+
         [Test] public void Counterstrike_NeedsTheRelic()
         {
             var e = New();

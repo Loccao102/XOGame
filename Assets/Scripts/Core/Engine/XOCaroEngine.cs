@@ -12,6 +12,8 @@ namespace XOPlayable.Core
         public CellPiece[,] Board { get; private set; }
         public int[,] PieceSizes { get; private set; }
         public int[,] FrozenTurns { get; private set; }
+        /// <summary>Who a freeze blocks. Empty = both sides (classic freeze); X or O = only that side (a stale value is ignored once the countdown hits 0).</summary>
+        public CellPiece[,] FrozenFor { get; private set; }
         public SpecialTileType[,] SpecialTiles { get; private set; }
 
         public int GobbleStockX { get; private set; } = 3;
@@ -77,6 +79,7 @@ namespace XOPlayable.Core
             Board = new CellPiece[BoardSize, BoardSize];
             PieceSizes = new int[BoardSize, BoardSize];
             FrozenTurns = new int[BoardSize, BoardSize];
+            FrozenFor = new CellPiece[BoardSize, BoardSize];
             SpecialTiles = new SpecialTileType[BoardSize, BoardSize];
             GobbleStockX = (BoardSize >= 10) ? 6 : 3;
             GobbleStockO = (BoardSize >= 10) ? 6 : 3;
@@ -116,7 +119,29 @@ namespace XOPlayable.Core
         }
 
         public void SpawnBalancedSpecialTiles(int? seed = null, int floorNumber = 0)
-            => XOSpecialTileSystem.SpawnBalancedSpecialTiles(this, _rng, seed, floorNumber, HasRelic(CaroRelicType.MinePlanter));
+        {
+            XOSpecialTileSystem.SpawnBalancedSpecialTiles(this, _rng, seed, floorNumber, HasRelic(CaroRelicType.MinePlanter));
+            int gold = XORelicArchetypes.BonusGoldTiles(HasRelic);
+            if (gold > 0) SpawnFateDiceGold(gold);
+        }
+
+        /// <summary>Gold tiles on random empty cells within 3 of the center (Fate Dice, Cartographer's Eye, Terrain set).</summary>
+        private void SpawnFateDiceGold(int count)
+        {
+            int mid = BoardSize / 2;
+            var spots = new List<XOCellPos>();
+            for (int r = mid - 3; r <= mid + 3; r++)
+                for (int c = mid - 3; c <= mid + 3; c++)
+                    if (IsValidCell(r, c) && Board[r, c] == CellPiece.Empty && SpecialTiles[r, c] == SpecialTileType.None)
+                        spots.Add(new XOCellPos(r, c));
+
+            for (int placed = 0; placed < count && spots.Count > 0; placed++)
+            {
+                int i = _rng.Range(0, spots.Count);
+                SpecialTiles[spots[i].x, spots[i].y] = SpecialTileType.GoldBonus;
+                spots.RemoveAt(i);
+            }
+        }
 
         public void LoadPuzzleStage(XOPuzzleStage stage)
         {
@@ -150,6 +175,18 @@ namespace XOPlayable.Core
 
         public bool IsValidCell(int r, int c) => r >= 0 && r < BoardSize && c >= 0 && c < BoardSize;
         public bool IsCellFrozen(int r, int c) => IsValidCell(r, c) && FrozenTurns[r, c] > 0;
+
+        public bool IsFrozenFor(int r, int c, CellPiece piece)
+            => FrozenTurns[r, c] > 0 && (FrozenFor[r, c] == CellPiece.Empty || FrozenFor[r, c] == piece);
+
+        /// <summary>Freezes an empty cell for one side only (the other side may still play it).</summary>
+        public bool FreezeCellFor(int r, int c, int turns, CellPiece blocked)
+        {
+            if (State != MatchState.Playing || !IsValidCell(r, c) || Board[r, c] != CellPiece.Empty) return false;
+            FrozenTurns[r, c] = turns;
+            FrozenFor[r, c] = blocked;
+            return true;
+        }
         public bool IsRockObstacle(int r, int c) => IsValidCell(r, c) && SpecialTiles[r, c] == SpecialTileType.RockObstacle;
 
         public bool IsPieceAboutToVanish(int r, int c)
@@ -206,7 +243,8 @@ namespace XOPlayable.Core
 
         public bool CanPlaceForPiece(int r, int c, CellPiece mover)
         {
-            if (State != MatchState.Playing || !IsValidCell(r, c) || FrozenTurns[r, c] > 0 || SpecialTiles[r, c] == SpecialTileType.RockObstacle)
+            if (State != MatchState.Playing || !IsValidCell(r, c) || IsFrozenFor(r, c, mover)
+                || (SpecialTiles[r, c] == SpecialTileType.RockObstacle && !CanSiegeRam(mover)))
                 return false;
 
             if (Board[r, c] == CellPiece.Empty) return true;
@@ -266,6 +304,14 @@ namespace XOPlayable.Core
                 SpecialTiles[r, c] = SpecialTileType.None;
             }
 
+            bool rockShattered = false;
+            if (SpecialTiles[r, c] == SpecialTileType.RockObstacle && placed == CellPiece.X)
+            {
+                SpecialTiles[r, c] = SpecialTileType.None;
+                ActiveRunState.SiegeRamTriggeredThisMatch = true;
+                rockShattered = true;
+            }
+
             XOCellPos vanishedCell = PopVanishedInfinitePiece(placed);
             Board[r, c] = placed;
             PieceSizes[r, c] = newPieceSize;
@@ -306,6 +352,7 @@ namespace XOPlayable.Core
 
             EvaluateTacticalCallout(gobbledPiece, newPieceSize, blockedStrictFive, defScore, atkScore, ref callout, ref bonusCoins);
             ApplyPlayerRelicsOnPlace(r, c, placed, ref callout, ref bonusCoins);
+            if (rockShattered && callout == null) callout = "SIEGE RAM! ROCK SHATTERED";
 
             bool grantedExtraTurn = false;
             if (CountPlaceableEmptyCells() == 0 && !AnyGobbleAvailable())
@@ -327,6 +374,18 @@ namespace XOPlayable.Core
             {
                 callout = "COUNTERSTRIKE! +1 EXTRA TURN";
                 bonusCoins += 15;
+                CurrentTurn = CellPiece.X;
+                grantedExtraTurn = true;
+            }
+            else if (IsTowerClimb && placed == CellPiece.X && TryCheckOpeningGambit())
+            {
+                callout = "OPENING GAMBIT! +1 EXTRA TURN";
+                CurrentTurn = CellPiece.X;
+                grantedExtraTurn = true;
+            }
+            else if (IsTowerClimb && placed == CellPiece.X && TryCheckGlassCannon())
+            {
+                callout = "GLASS CANNON! +1 EXTRA TURN";
                 CurrentTurn = CellPiece.X;
                 grantedExtraTurn = true;
             }
@@ -531,6 +590,16 @@ namespace XOPlayable.Core
         internal void IncrementCollapsedRingsInternal() => CollapsedRingsCount++;
         internal bool WouldWinImmediatelyInternal(int r, int c, CellPiece piece) => WouldWinImmediately(r, c, piece);
         internal bool HasRelicInternal(CaroRelicType type) => HasRelic(type);
+        internal XORoguelikeRunState ActiveRunStateForTests => ActiveRunState;
+
+        /// <summary>Called when a single-use relic is spent. Null = spend it from the active run (the game); tools can override.</summary>
+        public Action<CaroRelicType> RelicConsumed { get; set; }
+
+        internal void ConsumeRelicInternal(CaroRelicType type)
+        {
+            if (RelicConsumed != null) RelicConsumed(type);
+            else ActiveRunState.ConsumeRelic(type);
+        }
 
         private int CountPlaceableEmptyCells()
         {
@@ -569,13 +638,14 @@ namespace XOPlayable.Core
         public bool TryCheckTwinThreat(int r, int c)
         {
             XORoguelikeRunState state = ActiveRunState;
-            if (!IsTowerClimb || !HasRelic(CaroRelicType.TwinThreat) || state.TwinThreatTriggeredThisMatch)
+            if (!IsTowerClimb || !HasRelic(CaroRelicType.TwinThreat) || state.TwinThreatTriggeredThisMatch || state.RelicExtraTurnsThisMatch >= XORoguelikeRunState.RelicExtraTurnCap)
                 return false;
 
             if (!XOWinDetector.IsOpenThreeAtCell(Board, BoardSize, r, c, CellPiece.X))
                 return false;
 
             state.TwinThreatTriggeredThisMatch = true;
+            state.RelicExtraTurnsThisMatch++;
             return true;
         }
 
@@ -583,13 +653,86 @@ namespace XOPlayable.Core
         public bool TryCheckCounterstrike(long defScore)
         {
             XORoguelikeRunState state = ActiveRunState;
-            if (!IsTowerClimb || !HasRelic(CaroRelicType.Counterstrike) || state.CounterstrikeTriggeredThisMatch)
+            if (!IsTowerClimb || !HasRelic(CaroRelicType.Counterstrike) || state.CounterstrikeTriggeredThisMatch || state.RelicExtraTurnsThisMatch >= XORoguelikeRunState.RelicExtraTurnCap)
                 return false;
             if (defScore < 22000) return false;
 
             state.CounterstrikeTriggeredThisMatch = true;
+            state.RelicExtraTurnsThisMatch++;
             return true;
         }
+
+        /// <summary>Which stone of the match Opening Gambit rewards (tunable; measured with BalanceSim).</summary>
+        internal static int OpeningGambitStone = 3;
+        /// <summary>Glass Cannon rewards every Nth stone (tunable; measured with BalanceSim).</summary>
+        internal static int GlassCannonEvery = 12;
+
+        /// <summary>Opening Gambit: your third stone each match grants an extra turn (stone 1 measured +19 points, stone 3 about +8).</summary>
+        public bool TryCheckOpeningGambit()
+        {
+            XORoguelikeRunState state = ActiveRunState;
+            if (!IsTowerClimb || !HasRelic(CaroRelicType.OpeningGambit) || state.OpeningGambitTriggeredThisMatch || state.RelicExtraTurnsThisMatch >= XORoguelikeRunState.RelicExtraTurnCap) return false;
+            int stones = 0;
+            for (int i = _presetMovesCount; i < MoveHistory.Count; i++)
+                if (MoveHistory[i].piece == CellPiece.X) stones++;
+            if (stones != OpeningGambitStone) return false;
+            state.OpeningGambitTriggeredThisMatch = true;
+            state.RelicExtraTurnsThisMatch++;
+            return true;
+        }
+
+        /// <summary>Glass Cannon: every 5th stone the player has placed grants an extra turn.</summary>
+        public bool TryCheckGlassCannon()
+        {
+            XORoguelikeRunState state = ActiveRunState;
+            if (!IsTowerClimb || !HasRelic(CaroRelicType.GlassCannon) || state.RelicExtraTurnsThisMatch >= XORoguelikeRunState.RelicExtraTurnCap) return false;
+            int stones = 0;
+            for (int i = _presetMovesCount; i < MoveHistory.Count; i++)
+                if (MoveHistory[i].piece == CellPiece.X) stones++;
+            if (stones <= 0 || stones % GlassCannonEvery != 0) return false;
+            state.RelicExtraTurnsThisMatch++;
+            return true;
+        }
+
+        /// <summary>
+        /// Red Talisman (single use): when the boss has just won, erase its winning line, freeze those cells for 2 ticks and hand the turn back.
+        /// The relic is only spent when the line was actually erased.
+        /// </summary>
+        public bool TryExecuteRedTalisman(out List<XOCellPos> erased)
+        {
+            erased = new List<XOCellPos>();
+            if (State != MatchState.OWon || !IsTowerClimb || !HasRelic(CaroRelicType.RedTalisman)) return false;
+
+            List<XOCellPos> line = CompletedWinLinesO.Count > 0 ? CompletedWinLinesO[CompletedWinLinesO.Count - 1] : WinningCells;
+            if (line == null || line.Count == 0) return false;
+            var cells = new List<XOCellPos>(line);
+
+            State = MatchState.Playing;
+            foreach (XOCellPos c in cells)
+            {
+                if (Board[c.x, c.y] != CellPiece.O) continue;
+                if (!XOCaroSkillsAndRelics.BombDestroyPiece(this, c.x, c.y, CellPiece.O)) continue;
+                FrozenTurns[c.x, c.y] = 2;
+                FrozenFor[c.x, c.y] = CellPiece.Empty;
+                erased.Add(c);
+            }
+
+            if (erased.Count == 0)
+            {
+                State = MatchState.OWon;
+                return false;
+            }
+
+            if (CompletedWinLinesO.Count > 0) CompletedWinLinesO.RemoveAt(CompletedWinLinesO.Count - 1);
+            RebuildWinningCells();
+            CurrentTurn = CellPiece.X;
+            ConsumeRelicInternal(CaroRelicType.RedTalisman);
+            return true;
+        }
+
+        /// <summary>Siege Ram: the player may place on a Rock obstacle once per match (the rock shatters).</summary>
+        private bool CanSiegeRam(CellPiece mover)
+            => mover == CellPiece.X && IsTowerClimb && HasRelic(CaroRelicType.SiegeRam) && !ActiveRunState.SiegeRamTriggeredThisMatch;
 
         public bool TryExecuteGuardianAegis(out XOCellPos frozenCell)
             => XOCaroSkillsAndRelics.TryExecuteGuardianAegis(this, ActiveRunState, HasRelic(CaroRelicType.GuardianAegis), out frozenCell);
@@ -666,7 +809,10 @@ namespace XOPlayable.Core
 
             PopLogicalMove();
             if (freezeTurns > 0 && IsValidCell(lastMove.row, lastMove.col))
+            {
                 FrozenTurns[lastMove.row, lastMove.col] = freezeTurns;
+                FrozenFor[lastMove.row, lastMove.col] = CellPiece.Empty;
+            }
 
             RebuildWinningCells();
             State = MatchState.Playing;

@@ -78,7 +78,22 @@ namespace XOPlayable.Core
         public int CurrentFloor
         {
             get => GetInt("XO_Rogue_Floor", 1);
-            set => SetInt("XO_Rogue_Floor", XOMath.Clamp(value, 1, XORoguelikeCatalog.FloorCount));
+            set
+            {
+                int old = GetInt("XO_Rogue_Floor", 1);
+                int next = XOMath.Clamp(value, 1, XORoguelikeCatalog.FloorCount);
+                SetInt("XO_Rogue_Floor", next);
+                // Ember Brand grows by one for every floor cleared while it is equipped.
+                if (next == old + 1 && EquippedRelics.Contains(CaroRelicType.EmberBrand))
+                    EmberGrowth = XOMath.Min(XORelicArchetypes.EmberMaxGrowth, EmberGrowth + 1);
+            }
+        }
+
+        /// <summary>Ember Brand's accumulated hands. Reset when a Heart is lost or a new run starts.</summary>
+        public int EmberGrowth
+        {
+            get => GetInt("XO_Rogue_Ember", 0);
+            set => SetInt("XO_Rogue_Ember", XOMath.Clamp(value, 0, XORelicArchetypes.EmberMaxGrowth));
         }
 
         public bool IsRunActive
@@ -108,6 +123,17 @@ namespace XOPlayable.Core
         public bool ShatterHammerTriggeredThisMatch { get; set; }
         public bool PhoenixSigilTriggeredThisMatch { get; set; }
         public bool CounterstrikeTriggeredThisMatch { get; set; }
+        public bool OpeningGambitTriggeredThisMatch { get; set; }
+
+        /// <summary>
+        /// Extra turns from relics are worth +8 to +19 win-rate points each (BalanceSim), and three of them stacked won 89% of floors.
+        /// All relic extra turns share this cap per match.
+        /// </summary>
+        public const int RelicExtraTurnCap = 2;
+        public int RelicExtraTurnsThisMatch { get; set; }
+        public bool SiegeRamTriggeredThisMatch { get; set; }
+        public int BonusHandsThisMatch { get; set; }
+        private bool _heartWardNotice;
         public CaroRelicType? DisabledRelicThisMatch { get; set; }
         public int FreeUndosRemainingThisMatch { get; set; }
         public bool IsTowerMatchActive { get; set; }
@@ -115,6 +141,7 @@ namespace XOPlayable.Core
         private TowerFloorBlind _blindCache;
         private int _blindCacheFloor = -1;
         private int _blindCacheSeed;
+        private int _blindCacheRelics;
         private BossOmen _omenCache;
 
         /// <summary>The floor's blind with this run's omen applied (cached; the catalog entry is never mutated).</summary>
@@ -122,11 +149,14 @@ namespace XOPlayable.Core
         {
             int floor = CurrentFloor;
             int seed = CurrentRunSeed;
-            if (_blindCache == null || _blindCacheFloor != floor || _blindCacheSeed != seed)
+            int relicSig = RelicSignature();
+            if (_blindCache == null || _blindCacheFloor != floor || _blindCacheSeed != seed || _blindCacheRelics != relicSig)
             {
                 TowerFloorBlind baseBlind = XORoguelikeCatalog.GetFloorBlind(floor);
                 _omenCache = XOBossOmens.Roll(seed, floor, baseBlind);
                 _blindCache = XOBossOmens.Apply(baseBlind, _omenCache);
+                _blindCache = XORelicArchetypes.ModifyBlind(_blindCache, t => EquippedRelics.Contains(t));
+                _blindCacheRelics = relicSig;
                 _blindCacheFloor = floor;
                 _blindCacheSeed = seed;
             }
@@ -144,7 +174,15 @@ namespace XOPlayable.Core
             if (next > XORoguelikeCatalog.FloorCount) return null;
             TowerFloorBlind baseBlind = XORoguelikeCatalog.GetFloorBlind(next);
             omen = XOBossOmens.Roll(CurrentRunSeed, next, baseBlind);
-            return XOBossOmens.Apply(baseBlind, omen);
+            TowerFloorBlind peek = XOBossOmens.Apply(baseBlind, omen);
+            return XORelicArchetypes.ModifyBlind(peek, t => EquippedRelics.Contains(t));
+        }
+
+        private int RelicSignature()
+        {
+            int sig = 17;
+            foreach (CaroRelicType t in EquippedRelics) sig = unchecked(sig * 31 + (int)t + 1);
+            return sig;
         }
 
         public BossOmen GetActiveOmen()
@@ -158,13 +196,67 @@ namespace XOPlayable.Core
         /// run out of moves and the blind wins. 0 only when there is no active blind.
         /// </summary>
         public int GetMoveLimit(TowerFloorBlind blind)
-            => ComputeMoveLimit(blind, HasRelic(CaroRelicType.Hourglass));
+            => ComputeMoveLimit(blind, HasRelic(CaroRelicType.Hourglass), HasRelic(CaroRelicType.GlassCannon),
+                BonusHandsThisMatch + XORelicArchetypes.HandsBonus(t => HasRelic(t), EmberGrowth));
 
-        public static int ComputeMoveLimit(TowerFloorBlind blind, bool hasHourglass)
+        public static int ComputeMoveLimit(TowerFloorBlind blind, bool hasHourglass, bool hasGlassCannon = false, int bonusHands = 0)
         {
             if (blind == null) return 0;
-            int baseLimit = blind.maxPlayerMoves > 0 ? blind.maxPlayerMoves : XORoguelikeCatalog.DefaultMoveLimit;
-            return baseLimit + (hasHourglass ? 6 : 0);
+            int limit = blind.maxPlayerMoves > 0 ? blind.maxPlayerMoves : XORoguelikeCatalog.DefaultMoveLimit;
+            limit += hasHourglass ? 6 : 0;
+            if (hasGlassCannon) limit = XOMath.Max(12, limit - 8);
+            return limit + bonusHands;
+        }
+
+        // ---- single-use relics and shop economy ------------------------------------------------------------
+
+        /// <summary>Destroys an equipped single-use relic. Returns false when it is not equipped.</summary>
+        public bool ConsumeRelic(CaroRelicType type)
+        {
+            if (!EquippedRelics.Contains(type)) return false;
+            EquippedRelics.Remove(type);
+            SaveEquippedRelics();
+            return true;
+        }
+
+        /// <summary>Second Wind: when hands run out, spends the relic for 10 more. False when there is nothing to spend.</summary>
+        public bool TryUseSecondWind()
+        {
+            if (!ConsumeRelic(CaroRelicType.SecondWind)) return false;
+            BonusHandsThisMatch += 10;
+            return true;
+        }
+
+        /// <summary>True once after a Crimson Ward absorbed a lost floor (the UI shows the notice, then it clears).</summary>
+        public bool ConsumeHeartWardNotice()
+        {
+            bool v = _heartWardNotice;
+            _heartWardNotice = false;
+            return v;
+        }
+
+        /// <summary>Coins for clearing a floor. Spends a Fortune Scroll for triple.</summary>
+        public int GetFloorReward(TowerFloorBlind blind)
+        {
+            int coins = blind != null ? blind.coinReward : 0;
+            return ConsumeRelic(CaroRelicType.FortuneScroll) ? coins * 3 : coins;
+        }
+
+        public int GetRelicPrice(CaroRelic relic)
+        {
+            if (relic == null) return 0;
+            return EquippedRelics.Contains(CaroRelicType.Haggler) ? XOMath.Max(1, relic.cost * 80 / 100) : relic.cost;
+        }
+
+        /// <summary>Cursed Coin: the boss plays +150 Elo, the floor pays 50% more. Returns a modified copy.</summary>
+        public static TowerFloorBlind ApplyCursedCoin(TowerFloorBlind blind)
+        {
+            if (blind == null) return null;
+            TowerFloorBlind b = blind.Clone();
+            b.bossElo += 150;
+            b.coinReward = b.coinReward * 3 / 2;
+            b.blindDescription = blind.blindDescription + "\nCURSED COIN: boss +150 Elo, +50% coins.";
+            return b;
         }
 
         public void StartNewRun(int? customSeed = null)
@@ -176,6 +268,7 @@ namespace XOPlayable.Core
             Lives = MaxLives;
             IsRunActive = true;
             RunTotalCoinsEarned = 0;
+            EmberGrowth = 0;
             EquippedRelics.Clear();
             SaveEquippedRelics();
             ResetMatchState();
@@ -189,6 +282,10 @@ namespace XOPlayable.Core
             ShatterHammerTriggeredThisMatch = false;
             PhoenixSigilTriggeredThisMatch = false;
             CounterstrikeTriggeredThisMatch = false;
+            OpeningGambitTriggeredThisMatch = false;
+            RelicExtraTurnsThisMatch = 0;
+            SiegeRamTriggeredThisMatch = false;
+            BonusHandsThisMatch = 0;
             DisabledRelicThisMatch = null;
 
             TowerFloorBlind blind = GetActiveBlind();
@@ -232,6 +329,13 @@ namespace XOPlayable.Core
 
         public bool LoseHeart()
         {
+            if (ConsumeRelic(CaroRelicType.CrimsonWard))
+            {
+                _heartWardNotice = true;
+                return false;
+            }
+
+            EmberGrowth = 0;
             Lives = XOMath.Max(0, Lives - 1);
             if (Lives <= 0)
             {

@@ -69,7 +69,7 @@ namespace XOPlayable.UI
             RectTransform rRT = rarityObj.GetComponent<RectTransform>();
             rRT.SetAnchor(new Vector2(0f, 1f), new Vector2(0f, 1f));
             rRT.anchoredPosition = new Vector2(110f, -66f);
-            rRT.sizeDelta = new Vector2(140f, 30f);
+            rRT.sizeDelta = new Vector2(196f, 30f);
             _rarityPillImg = rarityObj.AddComponent<Image>();
             _rarityPillImg.sprite = XOProceduralAssets.PillSprite;
             _rarityPillImg.type = Image.Type.Sliced;
@@ -119,9 +119,15 @@ namespace XOPlayable.UI
             _iconImg.sprite = relic.GetIcon();
             _nameText.text = relic.name;
             _rarityPillImg.color = Color.Lerp(rarityCol, Color.white, 0.45f);
-            _rarityText.text = relic.rarity.ToString();
+            RelicArchetype arch = XORelicArchetypes.Of(relic.type);
+            _rarityText.text = arch != RelicArchetype.None
+                ? $"{relic.rarity} · {XORelicArchetypes.Name(arch)}"
+                : relic.rarity.ToString();
             _rarityText.color = XOProceduralAssets.ColInk;
-            _descText.text = relic.description;
+            string setBonus = XORelicArchetypes.SetBonusText(arch);
+            _descText.text = !string.IsNullOrEmpty(setBonus)
+                ? $"{relic.description}\n\n<size=15><color=#64748B><b>{XORelicArchetypes.Name(arch)} Set ({XORelicArchetypes.SetSize}):</b> {setBonus}</color></size>"
+                : relic.description;
 
             bool hasStatus = !string.IsNullOrEmpty(statusNote);
             _statusText.gameObject.SetActive(hasStatus);

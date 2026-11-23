@@ -51,12 +51,14 @@ namespace XOPlayable.UI
         public static readonly Color Emerald50 = XOProceduralAssets.Hex("#ECFDF5");
         public static readonly Color Emerald100 = XOProceduralAssets.Hex("#D1FAE5");
         public static readonly Color Emerald600 = XOProceduralAssets.Hex("#059669");
+        public static readonly Color Emerald700 = XOProceduralAssets.Hex("#047857");
         public static readonly Color Emerald800 = XOProceduralAssets.Hex("#065F46");
 
         // Cyan
         public static readonly Color Cyan400 = XOProceduralAssets.Hex("#22D3EE");
 
         // Sky
+        public static readonly Color Sky50 = XOProceduralAssets.Hex("#F0F9FF");
         public static readonly Color Sky100 = XOProceduralAssets.Hex("#E0F2FE");
         public static readonly Color Sky200 = XOProceduralAssets.Hex("#BAE6FD");
         public static readonly Color Sky400 = XOProceduralAssets.Hex("#38BDF8");

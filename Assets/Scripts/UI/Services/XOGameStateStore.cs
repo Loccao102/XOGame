@@ -40,7 +40,8 @@ namespace XOPlayable.UI
             HapticsEnabled = hapticsEnabled;
         }
 
-        public bool IsVsAI => Mode == GameMode.VsAI || Mode == GameMode.PuzzleStage || Mode == GameMode.TowerClimb;
+        public bool IsVsAI => Mode == GameMode.VsAI || Mode == GameMode.PuzzleStage || Mode == GameMode.TowerClimb || Mode == GameMode.Tower2;
+        public bool IsTowerAny => Mode == GameMode.TowerClimb || Mode == GameMode.Tower2;
     }
 
     /// <summary>
@@ -55,12 +56,14 @@ namespace XOPlayable.UI
         private const string KeyFreezeStock = "XO_FreezeStock";
         private const string KeySwapStock = "XO_SwapStock";
         private const string KeyFreeSpinAvailable = "XO_FreeSpinAvailable";
+        private const string KeyPlayerGoesFirst = "XO_PlayerGoesFirst";
 
         public event Action OnEconomyChanged;
 
         public int ScoreX { get; set; }
         public int ScoreO { get; set; }
         public bool IsAIThinking { get; set; }
+        public int RelicComboCounter { get; set; }
         public bool ReviveUsedThisMatch { get; set; }
         public bool UsedPowerUpThisMatch { get; set; }
         public bool BotUsedCounterSkillThisMatch { get; set; }
@@ -128,6 +131,35 @@ namespace XOPlayable.UI
             get => XOStorage.GetInt(KeyFreeSpinAvailable, 1) == 1;
             set => SetStoredInt(KeyFreeSpinAvailable, value ? 1 : 0);
         }
+
+        public bool PlayerGoesFirst
+        {
+            get => XOStorage.GetInt(KeyPlayerGoesFirst, 1) == 1;
+            set => SetStoredInt(KeyPlayerGoesFirst, value ? 1 : 0);
+        }
+
+        /// <summary>Build/feature flag controlling Tower 2.0 visibility (hidden by default for v1 focus).</summary>
+        public bool ShowTower2 { get; set; } = false;
+
+        /// <summary>
+        /// Authentic Caro/Gomoku first-move rule: whoever moves first ALWAYS plays X, second mover plays O.
+        /// In VsAI when AI goes first (PlayerGoesFirst == false), AI plays X and You play O.
+        /// In Tower and Puzzle modes, You always move first as X.
+        /// </summary>
+        public CellPiece GetHumanPiece(GameMode mode)
+            => (mode == GameMode.VsAI && !PlayerGoesFirst) ? CellPiece.O : CellPiece.X;
+
+        /// <summary>Piece played by the AI / Opponent in VsAI, Tower, or Puzzle modes.</summary>
+        public CellPiece GetAIPiece(GameMode mode)
+            => GetHumanPiece(mode) == CellPiece.X ? CellPiece.O : CellPiece.X;
+
+        /// <summary>Piece displayed on the left scoreboard card (You in solo modes, Player 1 in 2P Local).</summary>
+        public CellPiece GetLeftCardPiece(GameMode mode)
+            => ((mode == GameMode.VsAI || mode == GameMode.TwoPlayerLocal) && !PlayerGoesFirst) ? CellPiece.O : CellPiece.X;
+
+        /// <summary>Piece displayed on the right scoreboard card (AI/Boss in solo modes, Player 2 in 2P Local).</summary>
+        public CellPiece GetRightCardPiece(GameMode mode)
+            => GetLeftCardPiece(mode) == CellPiece.X ? CellPiece.O : CellPiece.X;
 
         /// <summary>Reloads currently selected theme palette and piece skin from <see cref="XOThemeDatabase"/>.</summary>
         public void ReloadCosmetics()

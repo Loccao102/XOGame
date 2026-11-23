@@ -44,13 +44,13 @@ namespace XOPlayable.Core
             }
         }
 
-        /// <summary>Chance that a floor carries an omen: none on floors 1-2, then rising with depth.</summary>
+        /// <summary>Chance that a floor carries an omen: none on floors 1-2, then rising cleanly across the 10-floor Tower.</summary>
         public static float Chance(int floor)
         {
             if (floor <= 2) return 0f;
             if (floor <= 5) return 0.35f;
-            if (floor <= 10) return 0.55f;
-            return 0.8f;
+            if (floor <= 8) return 0.55f;
+            return 0.80f;
         }
 
         private static bool Applies(BossOmen o, TowerFloorBlind b)

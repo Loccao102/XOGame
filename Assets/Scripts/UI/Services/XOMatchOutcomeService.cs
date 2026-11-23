@@ -57,14 +57,12 @@ namespace XOPlayable.UI
             }
         }
 
-        public void PromptOutOfPuzzleMovesRevive()
+        public void HandlePuzzleOutOfMoves()
         {
             _audio.PlaySfx("lose");
-            _store.IsOutOfMovesPuzzleRevive = true;
-            _resultModals.ShowRevivePrompt(
-                "OUT OF MOVES!",
-                $"You ran out of moves on {_store.CurrentPuzzle?.title}!\nWatch a short ad to get +3 EXTRA MOVES and a winning Hint!",
-                "WATCH AD: +3 MOVES & HINT!");
+            _store.IsOutOfMovesPuzzleRevive = false;
+            _battle.StatusBannerText.text = "Out of moves! Tap Retry puzzle to try again.";
+            ScheduleDelayedModal(0.45f, ProcessPlayerDefeatConsequences);
         }
 
         public void HandleMatchEnded(MatchState endState)
@@ -72,20 +70,53 @@ namespace XOPlayable.UI
             XOMatchConfig cfg = _getConfig();
             _effects.DrawWinStrikeLineIfApplicable(_engine);
 
-            if (endState == MatchState.XWon)
+            if (cfg.Mode == GameMode.TwoPlayerLocal && (endState == MatchState.XWon || endState == MatchState.OWon))
+            {
+                CellPiece winPiece = (endState == MatchState.XWon) ? CellPiece.X : CellPiece.O;
+                bool player1Won = winPiece == _store.GetLeftCardPiece(GameMode.TwoPlayerLocal);
+                string pieceSym = winPiece == CellPiece.X ? "X" : "O";
+                string winnerLabel = player1Won ? $"Player 1 ({pieceSym})" : $"Player 2 ({pieceSym})";
+                if (player1Won) _store.ScoreX++;
+                else _store.ScoreO++;
+
+                _audio.PlaySfx("win");
+                if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(50);
+                _effects.SpawnVictoryConfettiBurst();
+                _battle.StatusBannerText.text = $"AWESOME! {winnerLabel} connected {_engine.WinLength} in a row!";
+                string customTitle = $"{winnerLabel} Wins!";
+                ScheduleDelayedModal(0.65f, () => _resultModals.ShowMatchResult(
+                    endState,
+                    cfg.Mode,
+                    _engine.BoardSize,
+                    _store.CurrentPuzzle,
+                    $"{winnerLabel} connected {_engine.WinLength} in a row! Ready for a rematch?",
+                    isHumanVictoryOverride: true,
+                    customTitle: customTitle));
+                _battle.RefreshScoresOnly();
+                return;
+            }
+
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            bool humanWon = (endState == MatchState.XWon && humanPiece == CellPiece.X)
+                || (endState == MatchState.OWon && humanPiece == CellPiece.O);
+            bool aiWon = (endState == MatchState.XWon && humanPiece == CellPiece.O)
+                || (endState == MatchState.OWon && humanPiece == CellPiece.X);
+
+            if (humanWon)
             {
                 _store.ScoreX++;
                 _audio.PlaySfx("win");
                 if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(50);
                 _effects.SpawnVictoryConfettiBurst();
-                _battle.StatusBannerText.text = $"AWESOME! Player X connected {_engine.WinLength} in a row!";
+                string humanSym = humanPiece == CellPiece.X ? "X" : "O";
+                _battle.StatusBannerText.text = $"AWESOME! You ({humanSym}) connected {_engine.WinLength} in a row!";
                 ScheduleDelayedModal(0.65f, ProcessPlayerVictoryConsequences);
             }
-            else if (endState == MatchState.OWon)
+            else if (aiWon)
             {
                 HandleOpponentWin(cfg);
             }
-            else if (endState == MatchState.Draw && cfg.Mode == GameMode.TowerClimb)
+            else if (endState == MatchState.Draw && cfg.IsTowerAny)
             {
                 // Tower has no draws: a stalled board means the blind wins.
                 _store.ScoreO++;
@@ -114,7 +145,10 @@ namespace XOPlayable.UI
                 {
                     _audio.PlaySfx("powerup");
                     if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(75);
-                    _effects.SpawnCellVFXBurst(burntTile.x, burntTile.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 24);
+                    _effects.SpawnHitStop(0.06f);
+                    _effects.SpawnScreenFlash(XOProceduralAssets.ColSun, 0.30f);
+                    _effects.ShakeBoard(0.32f, 12f);
+                    _effects.SpawnRelicActivationChain(CaroRelicType.VampireFang, burntTile.x, burntTile.y, "PHOENIX!", XOProceduralAssets.ColSun);
                     _effects.SpawnTacticalCalloutBanner("PHOENIX SIGIL!", "Holy flames incinerated the Bot's winning piece! Run saved!", XOProceduralAssets.ColSun);
                     if (XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))
                         _store.ActiveHintCell = _engine.CalculateBestHint(CellPiece.X, out _);
@@ -129,8 +163,10 @@ namespace XOPlayable.UI
             {
                 _audio.PlaySfx("powerup");
                 if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(90);
-                foreach (XOCellPos c in erasedLine)
-                    _effects.SpawnCellVFXBurst(c.x, c.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 20);
+                _effects.SpawnHitStop(0.06f);
+                if (erasedLine.Count > 0)
+                    _effects.SpawnRelicActivationChain(CaroRelicType.RedTalisman, erasedLine[0].x, erasedLine[0].y, "TALISMAN!", XOProceduralAssets.ColCoral);
+                _effects.SpawnSequentialLineBurn(erasedLine, XOProceduralAssets.ColCoral);
                 _effects.SpawnTacticalCalloutBanner("RED TALISMAN!", "The talisman burned the Boss's winning line and crumbled to ash!", XOProceduralAssets.ColCoral);
                 _battle.RefreshAllCells(animateLastMove: false);
                 _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
@@ -138,15 +174,16 @@ namespace XOPlayable.UI
                 return;
             }
 
-            if (cfg.Mode != GameMode.TowerClimb && cfg.IsVsAI && !_store.ReviveUsedThisMatch)
+            if (!cfg.IsTowerAny && cfg.Mode != GameMode.PuzzleStage && cfg.IsVsAI && !_store.ReviveUsedThisMatch)
             {
                 _audio.PlaySfx("lose");
                 _store.IsOutOfMovesPuzzleRevive = false;
-                _battle.StatusBannerText.text = $"AI connected {_engine.WinLength}! Use Second Chance to block it now!";
+                string aiSym = _store.GetAIPiece(cfg.Mode) == CellPiece.X ? "X" : "O";
+                _battle.StatusBannerText.text = $"AI ({aiSym}) connected {_engine.WinLength}! Use Second Chance to block it now!";
                 ScheduleDelayedModal(0.6f, () => _resultModals.ShowRevivePrompt(
-                    "SECOND CHANCE!",
-                    $"AI just connected {_engine.WinLength} in a row!\nWatch a short ad to UNDO its winning move\nand highlight the exact square to block!",
-                    "WATCH AD: REVIVE & BLOCK NOW!"));
+                    "Second Chance",
+                    $"AI ({aiSym}) connected {_engine.WinLength} in a row!\nWatch a quick bonus break to undo its winning move and reveal the exact block square.",
+                    "Watch Ad · Revive & Block"));
             }
             else
             {
@@ -166,7 +203,7 @@ namespace XOPlayable.UI
             XOProgressionSystem.TotalStars += starsEarned;
             XOProgressionSystem.ChestProgress = Mathf.Min(3, XOProgressionSystem.ChestProgress + 1);
 
-            string extraNotes = $"+{starsEarned} Rank Star(s)   |   Win Streak: {streak}";
+            string extraNotes = $"+{starsEarned} Rank Star{(starsEarned > 1 ? "s" : "")} · Win Streak {streak}";
 
             if (cfg.Mode == GameMode.VsAI)
             {
@@ -177,14 +214,31 @@ namespace XOPlayable.UI
                     extraNotes += $"\nFirst-Time Victory vs {bot.botName}: +80 Bounty Coins! ({XOProgressionSystem.GetConqueredBotsCount()}/6 Rivals)";
                 }
             }
-            else if (cfg.Mode == GameMode.TowerClimb)
+            else if (cfg.IsTowerAny)
             {
-                TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
-                XOProgressionSystem.MarkTowerFloorCleared(blind.floorNumber);
-                extraNotes += $"\nFloor #{blind.floorNumber} ({blind.blindName}) Conquered!";
+                if (cfg.Mode == GameMode.Tower2)
+                {
+                    TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
+                    string grade = XOTower2Combat.EvaluateFloorGrade(XORoguelikeRunManager.ActiveRun, blind);
+                    XORoguelikeRunManager.LastFloorGrade = grade;
+                    if (grade == "S")
+                    {
+                        int sBonus = Mathf.Max(15, blind.coinReward / 2);
+                        _store.Coins += sBonus;
+                        XORoguelikeRunManager.FreeRerollsAvailable++;
+                        extraNotes += $"\nS-RANK CLEAR! +{sBonus} Bonus Coins & +1 Free Shop Reroll!";
+                    }
+                    else if (grade == "A")
+                    {
+                        int aBonus = Mathf.Max(8, blind.coinReward / 5);
+                        _store.Coins += aBonus;
+                        extraNotes += $"\nA-RANK CLEAR! +{aBonus} Bonus Coins!";
+                    }
+                }
                 if (XORoguelikeRunManager.HasRelic(CaroRelicType.CrownOfOmni))
                 {
                     _store.Coins += 30;
+                    XORoguelikeRunManager.RunTotalCoinsEarned += 30;
                     extraNotes += "\nOverlord Crown: +30 Bonus Coins!";
                 }
             }
@@ -197,31 +251,46 @@ namespace XOPlayable.UI
 
             bool isDiag = _engine.IsWinningLineDiagonal();
             bool isHardOrPuzzle = cfg.Mode == GameMode.PuzzleStage || cfg.Difficulty == AIDifficulty.Hard;
-            if (XOProgressionSystem.CheckAndAdvanceMission(_engine.GetPlayerMadeMovesCount(), isDiag, _store.UsedPowerUpThisMatch, streak, isHardOrPuzzle, out XOMissionData doneMission))
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            if (XOProgressionSystem.CheckAndAdvanceMission(_engine.GetPlayerMadeMovesCount(humanPiece), isDiag, _store.UsedPowerUpThisMatch, streak, isHardOrPuzzle, out XOMissionData doneMission))
             {
                 _store.Coins += doneMission.rewardCoins;
                 extraNotes += $"\nQuest Complete '{doneMission.description}': +{doneMission.rewardCoins} Coins!";
             }
 
+            _resultModals.ShowMatchResult(_engine.State, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, extraNotes, isHumanVictoryOverride: true);
+            _battle.RefreshBattleRelicBar(cfg.Mode);
             _refreshAllHeaderAndLobby();
             XOPlayableAdsBridge.Instance?.ReportPlayableScore(XOProgressionSystem.TotalStars * 100 + _store.Coins);
-            _resultModals.ShowMatchResult(MatchState.XWon, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, extraNotes);
         }
 
         public void ProcessPlayerDefeatConsequences()
         {
             XOMatchConfig cfg = _getConfig();
-            if (cfg.Mode == GameMode.TowerClimb)
+            if (cfg.IsTowerAny)
             {
                 TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
                 bool runOver = XORoguelikeRunManager.LoseHeart();
                 bool wardSaved = XORoguelikeRunManager.ConsumeHeartWardNotice();
-                string towerNote = wardSaved
-                    ? $"CRIMSON WARD shattered! No Heart lost. ({XORoguelikeRunManager.Lives}/{XORoguelikeRunManager.MaxLives} remaining)\nTap Rematch to fight {blind.bossName} again!"
-                    : runOver
-                    ? $"Run Ended (0 Hearts)! Defeated on Floor {blind.floorNumber} by {blind.bossName}.\nSeed: {XORoguelikeRunManager.FormattedSeed} • Relics Lost • Run Coins: +{XORoguelikeRunManager.RunTotalCoinsEarned}\nRelics & Floor progression reset for next run."
-                    : $"Lost 1 Heart! ({XORoguelikeRunManager.Lives}/{XORoguelikeRunManager.MaxLives} remaining)\nTap Rematch to fight {blind.bossName} again!";
+                _battle.RefreshBattleRelicBar(cfg.Mode);
+                string towerNote = cfg.Mode == GameMode.Tower2
+                    ? $"Fallen on Tower 2.0 Floor {blind.floorNumber} vs {blind.bossName} (Boss left: {XORoguelikeRunManager.BossHp}/{XORoguelikeRunManager.BossMaxHp} HP).\nTotal Run Coins: +{XORoguelikeRunManager.RunTotalCoinsEarned} · Start a new run with Cross Sigil (+)!"
+                    : (wardSaved
+                        ? $"Crimson Ward shattered! No heart lost ({XORoguelikeRunManager.Lives}/{XORoguelikeRunManager.MaxLives} left).\nTap Rematch to fight {blind.bossName} again."
+                        : runOver
+                        ? $"Defeated on Floor {blind.floorNumber} by {blind.bossName} (Seed {XORoguelikeRunManager.FormattedSeed}).\nTotal Run Coins: +{XORoguelikeRunManager.RunTotalCoinsEarned} · Relics & floors reset on new run."
+                        : $"Lost 1 heart ({XORoguelikeRunManager.Lives}/{XORoguelikeRunManager.MaxLives} left).\nTap Rematch to fight {blind.bossName} again.");
                 _resultModals.ShowMatchResult(MatchState.OWon, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, towerNote);
+                return;
+            }
+
+            if (cfg.Mode == GameMode.PuzzleStage)
+            {
+                string puzzleTitle = _store.CurrentPuzzle != null ? _store.CurrentPuzzle.title : $"Puzzle #{XOProgressionSystem.CurrentPuzzleStage}";
+                string puzzleNote = (_store.PuzzleMovesLeft <= 0)
+                    ? $"You ran out of moves on {puzzleTitle}.\nTry a different opening sequence!"
+                    : $"Opponent stopped your line on {puzzleTitle}.\nTap Retry puzzle to try again!";
+                _resultModals.ShowMatchResult(MatchState.OWon, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, puzzleNote);
                 return;
             }
 
@@ -231,10 +300,10 @@ namespace XOPlayable.UI
 
             _refreshAllHeaderAndLobby();
             string note = (_store.LostStreakToRestore > 0)
-                ? $"Lost your {_store.LostStreakToRestore}-Win Streak & -1 Rank Star!\n(Use Rank Shield below to restore them!)"
-                : "-1 Rank Star. Use Rank Shield below to protect your star!";
+                ? $"Your {_store.LostStreakToRestore}-win streak ended.\nUse Rank Shield below to restore your streak & star!"
+                : "Use Rank Shield below to protect your rank star!";
 
-            _resultModals.ShowMatchResult(MatchState.OWon, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, note);
+            _resultModals.ShowMatchResult(_engine.State, cfg.Mode, _engine.BoardSize, _store.CurrentPuzzle, note, isHumanVictoryOverride: false);
         }
 
         public void ScheduleDelayedModal(float delay, Action action)

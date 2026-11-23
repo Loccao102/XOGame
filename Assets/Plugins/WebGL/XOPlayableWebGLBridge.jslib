@@ -10,6 +10,36 @@ mergeInto(LibraryManager.library, {
 
         try {
             if (typeof window !== 'undefined') {
+                // Unlock WebGL AudioContext on init and on user interaction (Unity 6 closure WEBAudio + autoplay policy)
+                var unlockAudio = function () {
+                    try {
+                        var wa = (typeof WEBAudio !== 'undefined' && WEBAudio)
+                            ? WEBAudio
+                            : ((typeof Module !== 'undefined' && Module.WEBAudio) ? Module.WEBAudio : null);
+                        if (wa && wa.audioContext) {
+                            var ctx = wa.audioContext;
+                            if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                                ctx.resume().then(function () {
+                                    wa.contextIsRunning = true;
+                                }).catch(function () {});
+                            } else if (ctx.state === 'running') {
+                                wa.contextIsRunning = true;
+                            }
+                        }
+                    } catch (err) {}
+                };
+                window.__xoUnlockAudioFn = unlockAudio;
+                unlockAudio();
+
+                if (!window.__xoAudioUnlockBound) {
+                    window.__xoAudioUnlockBound = true;
+                    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+                    window.addEventListener('mousedown', unlockAudio, { passive: true });
+                    window.addEventListener('touchstart', unlockAudio, { passive: true });
+                    window.addEventListener('click', unlockAudio, { passive: true });
+                    window.addEventListener('keydown', unlockAudio, { passive: true });
+                }
+
                 // Attach browser visibility/blur mute hooks once for non-YouTube containers
                 if (!window.__xoPlayableLifecycleBound && typeof document !== 'undefined') {
                     window.__xoPlayableLifecycleBound = true;
@@ -21,12 +51,16 @@ mergeInto(LibraryManager.library, {
                     document.addEventListener('visibilitychange', function () {
                         syncHidden(!!document.hidden);
                     });
-                    window.addEventListener('blur', function () { syncHidden(true); });
-                    window.addEventListener('focus', function () { syncHidden(!!document.hidden); });
+                    window.addEventListener('blur', function () {
+                        if (document.hidden) syncHidden(true);
+                    });
+                    window.addEventListener('focus', function () { syncHidden(false); });
+                    window.addEventListener('pointerdown', function () { syncHidden(false); }, { passive: true });
                     window.addEventListener('pagehide', function () { syncHidden(true); });
                 }
 
-                // YouTube Playables SDK lifecycle hooks
+                // YouTube Playables SDK lifecycle hooks (only when hosted inside the YouTube Playables iframe)
+                var isYouTubeIframe = (window.self !== window.top) && window.ytgame && (window.ytgame.IN_PLAYABLES_ENV === true);
                 if (window.ytgame) {
                     if (window.ytgame.game && typeof window.ytgame.game.firstFrameReady === 'function') {
                         window.ytgame.game.firstFrameReady();
@@ -34,7 +68,7 @@ mergeInto(LibraryManager.library, {
                     if (window.ytgame.game && typeof window.ytgame.game.gameReady === 'function') {
                         window.ytgame.game.gameReady();
                     }
-                    if (window.ytgame.system) {
+                    if (isYouTubeIframe && window.ytgame.system) {
                         if (typeof window.ytgame.system.isAudioEnabled === 'function') {
                             SendMessage(cbObj, 'OnExternalAudioStateChanged', window.ytgame.system.isAudioEnabled() ? 1 : 0);
                         }
@@ -140,6 +174,26 @@ mergeInto(LibraryManager.library, {
         } catch (e) {
             return 0;
         }
+    },
+
+    XOPlayable_UnlockAudio: function () {
+        try {
+            if (typeof window !== 'undefined' && typeof window.__xoUnlockAudioFn === 'function') {
+                window.__xoUnlockAudioFn();
+            }
+            var wa = (typeof WEBAudio !== 'undefined' && WEBAudio)
+                ? WEBAudio
+                : ((typeof Module !== 'undefined' && Module.WEBAudio) ? Module.WEBAudio : null);
+            if (wa && wa.audioContext) {
+                var ctx = wa.audioContext;
+                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                    ctx.resume().then(function () {
+                        wa.contextIsRunning = true;
+                    }).catch(function () {});
+                } else if (ctx.state === 'running') {
+                    wa.contextIsRunning = true;
+                }
+            }
+        } catch (e) {}
     }
 });
-

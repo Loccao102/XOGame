@@ -138,17 +138,20 @@ namespace XOPlayable.UI
         public void OnUndoClicked()
         {
             if (_store.IsAIThinking) return;
+            GameMode mode = _getConfig().Mode;
+            if (mode == GameMode.PuzzleStage && _store.PuzzleMovesLeft <= 0) return;
             _store.SkillTargeting = ActiveSkillTargeting.None;
+            _battle.RefreshSkillTargetingVisuals();
 
-            if (!_engine.HasUndoablePlayerMove())
+            CellPiece humanPiece = _store.GetHumanPiece(mode);
+            if (!_engine.HasUndoablePlayerMove(mode, humanPiece))
             {
                 _battle.StatusBannerText.text = "No moves to Undo yet!";
                 _audio.PlaySfx("click");
                 return;
             }
 
-            GameMode mode = _getConfig().Mode;
-            if (mode == GameMode.TowerClimb && XORoguelikeRunManager.FreeUndosRemainingThisMatch > 0)
+            if ((mode == GameMode.TowerClimb || mode == GameMode.Tower2) && XORoguelikeRunManager.FreeUndosRemainingThisMatch > 0)
             {
                 XORoguelikeRunManager.FreeUndosRemainingThisMatch--;
                 PerformUndoAction();
@@ -156,6 +159,11 @@ namespace XOPlayable.UI
             else if (_store.UndoStock > 0)
             {
                 _store.UndoStock--;
+                PerformUndoAction();
+            }
+            else if (mode == GameMode.PuzzleStage)
+            {
+                // Puzzle mode is completely ad-free: allow free Undo retries when out of stock.
                 PerformUndoAction();
             }
             else
@@ -171,10 +179,16 @@ namespace XOPlayable.UI
         {
             if (_store.IsAIThinking || _engine.State != MatchState.Playing) return;
             _store.SkillTargeting = ActiveSkillTargeting.None;
+            _battle.RefreshSkillTargetingVisuals();
 
             if (_store.HintStock > 0)
             {
                 _store.HintStock--;
+                ActivateTacticalHint();
+            }
+            else if (_getConfig().Mode == GameMode.PuzzleStage)
+            {
+                // Puzzle mode is completely ad-free: allow free Hint without ads.
                 ActivateTacticalHint();
             }
             else
@@ -258,20 +272,7 @@ namespace XOPlayable.UI
         {
             _audio.PlaySfx("click");
             XOMatchConfig cfg = _getConfig();
-
-            if (_store.IsOutOfMovesPuzzleRevive)
-            {
-                XOPlayableAdsBridge.Instance.ShowRewardedAd("Get +3 Extra Moves & Reveal Optimal Hint!", onRewarded: () =>
-                {
-                    _resultModals.ReviveModalRoot.SetActive(false);
-                    _store.IsOutOfMovesPuzzleRevive = false;
-                    _store.PuzzleMovesLeft += 3;
-                    _audio.PlaySfx("reward");
-                    ActivateTacticalHint();
-                    _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
-                });
-                return;
-            }
+            _store.IsOutOfMovesPuzzleRevive = false;
 
             XOPlayableAdsBridge.Instance.ShowRewardedAd("Second Chance: Undo AI's Winning Move & Show Block!", onRewarded: () =>
             {
@@ -279,7 +280,7 @@ namespace XOPlayable.UI
                 _store.ReviveUsedThisMatch = true;
                 _store.Coins += 25;
 
-                if (_engine.ReviveFromAILoss(out XOCellPos criticalCell))
+                if (_engine.ReviveFromAILoss(out XOCellPos criticalCell, _store.GetAIPiece(cfg.Mode)))
                 {
                     _audio.PlaySfx("reward");
                     _store.ActiveHintCell = criticalCell;
@@ -293,7 +294,7 @@ namespace XOPlayable.UI
 
         private bool HandleTowerSkillImmunity(GameMode mode)
         {
-            if (mode != GameMode.TowerClimb) return false;
+            if (mode != GameMode.TowerClimb && mode != GameMode.Tower2) return false;
             TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
             if (_store.SkillTargeting == ActiveSkillTargeting.BombDestroy && _engine.IsBotImmuneToSkill(blind.botEquipment, "Bomb"))
             {
@@ -315,19 +316,20 @@ namespace XOPlayable.UI
         private void PerformUndoAction()
         {
             XOMatchConfig cfg = _getConfig();
-            if (!_engine.UndoMove(cfg.Mode, CellPiece.X)) return;
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            if (!_engine.UndoMove(cfg.Mode, humanPiece)) return;
 
             if (cfg.Mode == GameMode.PuzzleStage && _store.CurrentPuzzle != null)
             {
                 _store.PuzzleMovesLeft = Mathf.Min(_store.CurrentPuzzle.maxPlayerMoves, _store.PuzzleMovesLeft + 1);
             }
-            else if (cfg.Mode == GameMode.TowerClimb && XORoguelikeRunManager.PlayerMovesThisMatch > 0)
+            else if ((cfg.Mode == GameMode.TowerClimb || cfg.Mode == GameMode.Tower2) && XORoguelikeRunManager.PlayerMovesThisMatch > 0)
             {
                 XORoguelikeRunManager.PlayerMovesThisMatch--;
             }
 
             _audio.PlaySfx("undo");
-            _store.ActiveHintCell = (cfg.Mode == GameMode.TowerClimb
+            _store.ActiveHintCell = ((cfg.Mode == GameMode.TowerClimb || cfg.Mode == GameMode.Tower2)
                 && _engine.State == MatchState.Playing
                 && _engine.CurrentTurn == CellPiece.X
                 && XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))
@@ -338,14 +340,16 @@ namespace XOPlayable.UI
             _battle.RefreshAllCells(animateLastMove: false);
             _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
             _battle.RefreshBottomActionBadges();
+            string turnSym = _engine.CurrentTurn == CellPiece.X ? "X" : "O";
             _battle.StatusBannerText.text = (cfg.Mode == GameMode.TwoPlayerLocal)
-                ? $"Move Undone! Turn: {(_engine.CurrentTurn == CellPiece.X ? "X" : "O")}."
-                : "Move Undone! Your turn to play.";
+                ? $"Move Undone! Turn: {turnSym}."
+                : $"Move Undone! Your turn ({turnSym}) to play.";
         }
 
         private void ActivateTacticalHint()
         {
-            _store.ActiveHintCell = _engine.CalculateBestHint(_engine.CurrentTurn, out string reason);
+            CellPiece hintPiece = GetActiveMoverPiece(_getConfig().Mode);
+            _store.ActiveHintCell = _engine.CalculateBestHint(hintPiece, out string reason);
             _audio.PlaySfx("hint");
             _battle.RefreshAllCells(animateLastMove: false);
             _battle.RefreshBottomActionBadges();
@@ -385,6 +389,11 @@ namespace XOPlayable.UI
                 _battle.RefreshAllCells(animateLastMove: false);
                 _battle.StatusBannerText.text = targetingPrompt;
             }
+            else if (_getConfig().Mode == GameMode.PuzzleStage)
+            {
+                _audio.PlaySfx("click");
+                _battle.StatusBannerText.text = "No charges left - solve with pure tactics or tap Reset!";
+            }
             else
             {
                 _audio.PlaySfx("click");
@@ -401,10 +410,10 @@ namespace XOPlayable.UI
         }
 
         private CellPiece GetActiveMoverPiece(GameMode mode)
-            => (mode == GameMode.TwoPlayerLocal) ? _engine.CurrentTurn : CellPiece.X;
+            => (mode == GameMode.TwoPlayerLocal) ? _engine.CurrentTurn : _store.GetHumanPiece(mode);
 
         private CellPiece GetTargetOpponentPiece(GameMode mode)
-            => (mode == GameMode.TwoPlayerLocal && _engine.CurrentTurn == CellPiece.O) ? CellPiece.X : CellPiece.O;
+            => GetActiveMoverPiece(mode) == CellPiece.X ? CellPiece.O : CellPiece.X;
 
         private bool HasOpponentPiece()
         {

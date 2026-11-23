@@ -1,11 +1,12 @@
 using UnityEngine;
+using XOPlayable.Ads;
 using XOPlayable.Core;
 using XOPlayable.Visuals;
 
 namespace XOPlayable.UI
 {
     /// <summary>
-    /// Manages runtime procedural SFX playback, ambient synthwave BGM looping, and persistent mute state.
+    /// Manages runtime procedural SFX playback, ambient classical BGM looping, and persistent mute state.
     /// </summary>
     public sealed class XOAudioManager
     {
@@ -14,6 +15,7 @@ namespace XOPlayable.UI
         private AudioSource _sfxSource;
         private AudioSource _bgmSource;
         private bool _enableBgm;
+        private int _gestureUnlockSteps;
 
         public bool IsMuted
         {
@@ -30,16 +32,18 @@ namespace XOPlayable.UI
         public void Initialize(GameObject host, bool enableAmbientBgm)
         {
             _enableBgm = enableAmbientBgm;
+            _gestureUnlockSteps = 0;
 
             _sfxSource = host.AddComponent<AudioSource>();
             _sfxSource.playOnAwake = false;
             _sfxSource.spatialBlend = 0f;
+            _sfxSource.volume = 1.0f;
 
             _bgmSource = host.AddComponent<AudioSource>();
             _bgmSource.playOnAwake = false;
             _bgmSource.loop = true;
             _bgmSource.spatialBlend = 0f;
-            _bgmSource.volume = 0.25f;
+            _bgmSource.volume = 0.58f;
 
             if (_enableBgm)
             {
@@ -53,7 +57,9 @@ namespace XOPlayable.UI
         /// <summary>Plays a cached procedural sound effect if audio is not muted.</summary>
         public void PlaySfx(string key)
         {
+            XOPlayableAdsBridge.Instance?.UnlockAudioFromUserGesture();
             if (IsMuted || _sfxSource == null) return;
+            EnsureBgmPlaying();
             AudioClip clip = XOProceduralAssets.GetSound(key);
             if (clip != null) _sfxSource.PlayOneShot(clip);
         }
@@ -63,6 +69,26 @@ namespace XOPlayable.UI
         {
             IsMuted = !IsMuted;
             if (!IsMuted) PlaySfx("click");
+        }
+
+        /// <summary>Ensures the BGM loop is actively playing after user interaction on WebGL.</summary>
+        public void EnsureBgmPlaying()
+        {
+            XOPlayableAdsBridge.Instance?.UnlockAudioFromUserGesture();
+            if (IsMuted || !_enableBgm || _bgmSource == null || _bgmSource.clip == null) return;
+
+            if (_gestureUnlockSteps < 2)
+            {
+                _gestureUnlockSteps++;
+                _bgmSource.Stop();
+                _bgmSource.Play();
+                return;
+            }
+
+            if (!_bgmSource.isPlaying)
+            {
+                _bgmSource.Play();
+            }
         }
 
         /// <summary>Applies the persisted mute flag to SFX and ambient music AudioSources.</summary>

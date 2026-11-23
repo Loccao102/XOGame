@@ -365,6 +365,126 @@ namespace XOPlayable.Core
                     rarity = CaroRelicRarity.Rare,
                     cost = 50
                 }
+            },
+            {
+                CaroRelicType.MirrorPrism,
+                new CaroRelic
+                {
+                    type = CaroRelicType.MirrorPrism,
+                    id = "relic_mirror_prism",
+                    name = "Mirror Prism",
+                    description = "SLOT ORDER. Copies & doubles the effect or charges of the Relic directly to its right! Drag slots in Shop to pair.",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 55
+                }
+            },
+            {
+                CaroRelicType.OverclockCoil,
+                new CaroRelic
+                {
+                    type = CaroRelicType.OverclockCoil,
+                    id = "relic_overclock_coil",
+                    name = "Overclock Coil",
+                    description = "SLOT ORDER. Your Relic in Slot #1 can trigger TWICE per match, and your extra-turn cap rises by +1!",
+                    rarity = CaroRelicRarity.Legendary,
+                    cost = 65
+                }
+            },
+            {
+                CaroRelicType.DominoGauntlet,
+                new CaroRelic
+                {
+                    type = CaroRelicType.DominoGauntlet,
+                    id = "relic_domino_gauntlet",
+                    name = "Domino Gauntlet",
+                    description = "RULE-BENDER. Once per match, placing next to a Boss stone pushes it 1 cell backward (even onto mines!).",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 45
+                }
+            },
+            {
+                CaroRelicType.TorusRing,
+                new CaroRelic
+                {
+                    type = CaroRelicType.TorusRing,
+                    id = "relic_torus_ring",
+                    name = "Torus Ring",
+                    description = "RULE-BENDER. Your horizontal X lines wrap seamlessly across left and right board edges to win!",
+                    rarity = CaroRelicRarity.Legendary,
+                    cost = 60
+                }
+            },
+            {
+                CaroRelicType.PhantomBridge,
+                new CaroRelic
+                {
+                    type = CaroRelicType.PhantomBridge,
+                    id = "relic_phantom_bridge",
+                    name = "Phantom Bridge",
+                    description = "RULE-BENDER. Once per match, a 1-gap line (XX_XX or X_XXX) manifests a Phantom X in the gap to complete 5!",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 55
+                }
+            },
+            {
+                CaroRelicType.BloodPact,
+                new CaroRelic
+                {
+                    type = CaroRelicType.BloodPact,
+                    id = "relic_blood_pact",
+                    name = "Blood Pact",
+                    description = "HIGH-RISK PACT. Both sides win at 4-in-a-row (+100% floor coins)!",
+                    rarity = CaroRelicRarity.Legendary,
+                    cost = 50
+                }
+            },
+            {
+                CaroRelicType.CrossSigil,
+                new CaroRelic
+                {
+                    type = CaroRelicType.CrossSigil,
+                    id = "relic_cross_sigil",
+                    name = "Cross Sigil (+)",
+                    description = "SHAPE (+). Form a 5-stone '+' cross with X to unleash Sacred Cross: 90 DMG, +1 Extra Turn & clear the '+'!",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 45
+                }
+            },
+            {
+                CaroRelicType.XBladeCrest,
+                new CaroRelic
+                {
+                    type = CaroRelicType.XBladeCrest,
+                    id = "relic_xblade_crest",
+                    name = "X-Blade Crest (×)",
+                    description = "SHAPE (×). Form a 5-stone diagonal '×' with X to unleash Execution: 110 CRIT DMG, shatter 1 enemy O & clear!",
+                    rarity = CaroRelicRarity.Rare,
+                    cost = 55
+                }
+            },
+            {
+                CaroRelicType.BastionSquare,
+                new CaroRelic
+                {
+                    type = CaroRelicType.BastionSquare,
+                    id = "relic_bastion_square",
+                    name = "Bastion Square (2×2)",
+                    description = "SHAPE (2×2). Form a 2×2 square of X to unleash Iron Bastion: +25 Shield, 35 DMG & clear the block!",
+                    rarity = CaroRelicRarity.Uncommon,
+                    cost = 40
+                }
+            },
+            {
+                CaroRelicType.EncircleRing,
+                new CaroRelic
+                {
+                    type = CaroRelicType.EncircleRing,
+                    id = "relic_encircle_ring",
+                    name = "Encircle Ring (◇)",
+                    description = "SHAPE (◇). Surround an enemy O on all 4 orthogonal sides to devour it, deal 85 DMG & heal +12 HP!",
+                    rarity = CaroRelicRarity.Legendary,
+                    cost = 55
+                }
             }
         };
 
@@ -444,7 +564,7 @@ namespace XOPlayable.Core
                 botEquipment = BotEquipmentType.MirrorAegis,
                 blindType = BossBlindType.TheVoid,
                 blindName = "The Void (3x3 Dead Zone)",
-                blindDescription = "Center 3x3 grid is a black hole! Boss has Mirror Aegis (skill immunity).",
+                blindDescription = "Center 3x3 is blocked + Mirror Aegis. Surround the glowing Boss Core on 3 sides to Stun the Boss!",
                 maxPlayerMoves = 0,
                 boardSize = 15,
                 coinReward = 40,
@@ -465,7 +585,7 @@ namespace XOPlayable.Core
                 botEquipment = BotEquipmentType.FlameBlade,
                 blindType = BossBlindType.TheArm,
                 blindName = "Strict Gomoku Seal (The Arm)",
-                blindDescription = "Turn 10 Mutation: Double-blocked 5-in-a-row does NOT win! Must win with open ends.",
+                blindDescription = "Disables 1 random Relic! Turn 10 Mutation: Double-blocked 5-in-a-row does NOT win! Must win with open ends.",
                 maxPlayerMoves = 0,
                 boardSize = 15,
                 coinReward = 45,
@@ -513,7 +633,7 @@ namespace XOPlayable.Core
                 botEquipment = BotEquipmentType.ThunderHammer,
                 blindType = BossBlindType.GobbletStack,
                 blindName = "Gobblet Stack (15x15)",
-                blindDescription = "15x15 board. Pieces stack up to Lv.3 & devour smaller pieces! Connect 5 to win!",
+                blindDescription = "Stack up to Lv.3 & devour smaller pieces! Surround the Boss Core on 3 sides to Stun & silence Thunder Hammer!",
                 maxPlayerMoves = 0,
                 boardSize = 15,
                 coinReward = 60,
@@ -561,7 +681,7 @@ namespace XOPlayable.Core
                 botEquipment = BotEquipmentType.FrostStaff,
                 blindType = BossBlindType.FogOfWar,
                 blindName = "Fog of War & Blizzard",
-                blindDescription = "Enemy pieces shrouded until you play adjacent. Turn 12 Blizzard freezes 3 cells!",
+                blindDescription = "Turn 12 Blizzard freezes 3 cells! Surround the glowing Boss Core on 3 sides to Stun Empress Sylvan!",
                 maxPlayerMoves = 0,
                 boardSize = 15,
                 coinReward = 85,
@@ -580,142 +700,18 @@ namespace XOPlayable.Core
                 mapAccentColor = XOThemeDatabase.Hex("#F59E0B"),
                 bossName = "Overlord Rex",
                 bossTitle = "The Almighty",
-                bossElo = 1700,
-                difficulty = AIDifficulty.Boss,
-                bossSkillMaxUses = 2,
-                bossSkillCooldown = 8,
-                botEquipment = BotEquipmentType.OmniCrown,
-                blindType = BossBlindType.OverlordApex,
-                blindName = "Overlord Apex (2x5 & Collapsing Arena)",
-                blindDescription = "ACT I FINALE: Connect TWO 5-in-a-rows within 30 moves on an inward collapsing board!",
-                maxPlayerMoves = 30,
-                boardSize = 15,
-                coinReward = 120,
-                variantRule = XOVariantRule.ClassicCaro,
-                requiredWinLines = 2,
-                hasCollapsingPerimeter = true
-            },
-            new TowerFloorBlind
-            {
-                floorNumber = 11,
-                floorTitle = "Floor 11 - Detonation Maze",
-                mapName = "Detonation Maze",
-                mapThemeId = "mine",
-                mapAccentColor = XOThemeDatabase.Hex("#F97316"),
-                bossName = "Blast Cartographer Mira",
-                bossTitle = "Mistress of Mines",
                 bossElo = 1850,
                 difficulty = AIDifficulty.Boss,
-                botEquipment = BotEquipmentType.FlameBlade,
-                bossSkillMaxUses = 2,
-                bossSkillCooldown = 6,
-                doubleMoveEvery = 8,
-                blindType = BossBlindType.ChaosMinefield,
-                blindName = "Minefield & Permafrost",
-                blindDescription = "Mines everywhere and a boss that can bomb twice. Turn 14 Permafrost freezes 3 cells!",
-                maxPlayerMoves = 0,
-                boardSize = 15,
-                coinReward = 130,
-                variantRule = XOVariantRule.ChaosMinefield,
-                hasMidMatchShift = true,
-                midMatchShiftTurn = 14,
-                midShiftEffect = BossBlindType.FogOfWar,
-                midMatchShiftTitle = "MUTATION: PERMAFROST!",
-                midMatchShiftDesc = "Permafrost freezes 3 tactical cells for 2 turns!"
-            },
-            new TowerFloorBlind
-            {
-                floorNumber = 12,
-                floorTitle = "Floor 12 - Tempest Spire",
-                mapName = "Tempest Spire",
-                mapThemeId = "spire",
-                mapAccentColor = XOThemeDatabase.Hex("#38BDF8"),
-                bossName = "Stormcaller Zephyr",
-                bossTitle = "Lord of Gravity",
-                bossElo = 2000,
-                difficulty = AIDifficulty.Boss,
-                botEquipment = BotEquipmentType.FrostStaff,
                 bossSkillMaxUses = 2,
                 bossSkillCooldown = 8,
                 doubleMoveEvery = 8,
-                blindType = BossBlindType.GravityDrop,
-                blindName = "Gravity Siege",
-                blindDescription = "Stones fall to the bottom. Win within 70 moves against a boss that never leaves a free drop!",
-                maxPlayerMoves = 70,
-                boardSize = 15,
-                coinReward = 150,
-                variantRule = XOVariantRule.GravityDrop
-            },
-            new TowerFloorBlind
-            {
-                floorNumber = 13,
-                floorTitle = "Floor 13 - Twin Citadel",
-                mapName = "Twin Citadel",
-                mapThemeId = "citadel",
-                mapAccentColor = XOThemeDatabase.Hex("#EAB308"),
-                bossName = "Gemini Warden Castor",
-                bossTitle = "Twin-Blade Tyrant",
-                bossElo = 2150,
-                difficulty = AIDifficulty.Boss,
-                botEquipment = BotEquipmentType.ThunderHammer,
-                bossSkillMaxUses = 1,
-                bossSkillCooldown = 0,
-                doubleMoveEvery = 8,
-                blindType = BossBlindType.TwinDragon,
-                blindName = "Twin Dragon Citadel",
-                blindDescription = "Connect TWO 5-in-a-rows within 36 moves. The boss takes a double move every 8 plies!",
-                maxPlayerMoves = 36,
-                boardSize = 15,
-                coinReward = 170,
-                variantRule = XOVariantRule.ClassicCaro,
-                requiredWinLines = 2
-            },
-            new TowerFloorBlind
-            {
-                floorNumber = 14,
-                floorTitle = "Floor 14 - Storm Colosseum",
-                mapName = "Storm Colosseum",
-                mapThemeId = "storm",
-                mapAccentColor = XOThemeDatabase.Hex("#8B5CF6"),
-                bossName = "Tempest Titan Voltrix",
-                bossTitle = "Eye of the Storm",
-                bossElo = 2300,
-                difficulty = AIDifficulty.Boss,
                 botEquipment = BotEquipmentType.OmniCrown,
-                bossSkillMaxUses = 2,
-                bossSkillCooldown = 8,
-                doubleMoveEvery = 8,
-                blindType = BossBlindType.StormColosseum,
-                blindName = "Storm & Collapse",
-                blindDescription = "Turn 16 lightning storm, turn 18 the arena starts collapsing inward!",
-                maxPlayerMoves = 0,
-                boardSize = 15,
-                coinReward = 200,
-                variantRule = XOVariantRule.ClassicCaro,
-                hasCosmicShift = true,
-                hasCollapsingPerimeter = true
-            },
-            new TowerFloorBlind
-            {
-                floorNumber = 15,
-                floorTitle = "Floor 15 - The Architect's Throne",
-                mapName = "The Architect's Throne",
-                mapThemeId = "throne",
-                mapAccentColor = XOThemeDatabase.Hex("#EF4444"),
-                bossName = "The Architect",
-                bossTitle = "Maker of Boards",
-                bossElo = 2450,
-                difficulty = AIDifficulty.Boss,
-                botEquipment = BotEquipmentType.OmniCrown,
-                bossSkillMaxUses = 3,
-                bossSkillCooldown = 6,
-                doubleMoveEvery = 6,
                 blindType = BossBlindType.OverlordApex,
-                blindName = "Apex Ascension (2x5 & Collapse)",
-                blindDescription = "FINAL: TWO 5-in-a-rows within 34 moves on a collapsing board. Double moves every 6 plies and 3 freezes!",
+                blindName = "Overlord Apex (2x5 & Collapse)",
+                blindDescription = "FINAL BOSS: Connect TWO 5-in-a-rows within 34 moves on a collapsing board! Shatter Overlord Rex's Boss Core to Stun him!",
                 maxPlayerMoves = 34,
                 boardSize = 15,
-                coinReward = 300,
+                coinReward = 200,
                 variantRule = XOVariantRule.ClassicCaro,
                 requiredWinLines = 2,
                 hasCollapsingPerimeter = true
@@ -729,6 +725,50 @@ namespace XOPlayable.Core
 
         public static CaroRelic GetRelicData(CaroRelicType type)
             => RelicDatabase.TryGetValue(type, out CaroRelic r) ? r : null;
+
+        /// <summary>
+        /// Returns a pure standalone Relic description tailored to the active Tower mode
+        /// with zero cross-mode references between Classic Tower and Boss HP / Shape mode.
+        /// </summary>
+        public static string GetRelicDescription(CaroRelic relic, bool isTower2)
+        {
+            if (relic == null) return string.Empty;
+            if (!isTower2) return relic.description;
+
+            switch (relic.type)
+            {
+                case CaroRelicType.BloodPact:
+                    return "HIGH-RISK PACT. Both sides unleash Finishers at 4-in-a-row! +0.5x DMG Mult & +100% floor coins, but Boss hits x1.5 harder.";
+                case CaroRelicType.WarDrum:
+                    return "ATTACK. +2 hands & +0.2x DMG Mult for every Attack relic you own (itself included).";
+                case CaroRelicType.EmberBrand:
+                    return "ATTACK. Grows per floor cleared (max 8): +1 hand & +15 Base DMG per stack. Resets if defeated.";
+                case CaroRelicType.GlassCannon:
+                    return "-8 hands, +0.6x DMG Mult on all strikes, and every 12th stone you place grants an extra turn.";
+                case CaroRelicType.BulwarkIdol:
+                    return "DEFENCE. Bosses play 40 Elo weaker & you start every floor with +20 Shield per Defence relic owned.";
+                case CaroRelicType.VampireFang:
+                    return "Lifesteal +15 HP on big strikes! Once per match, revives you at 15 HP if a Boss Finisher would KO you.";
+                case CaroRelicType.RedTalisman:
+                    return "SINGLE USE. Blocks a Boss Finisher completely, erases its line & reflects 100 DMG back to the Boss!";
+                case CaroRelicType.CrimsonWard:
+                    return "SINGLE USE. If a Boss Finisher would KO you, the ward shatters and saves you at 25 HP!";
+                case CaroRelicType.DiagonalPrism:
+                    return "Open-ended diagonal 4-in-a-row triggers a Finisher & diagonal Finishers deal +0.4x DMG Mult!";
+                case CaroRelicType.KnightStep:
+                    return "Each stone placed a knight's move from one of yours earns +10 Coins & adds +25 Base DMG on strikes!";
+                case CaroRelicType.OverclockCoil:
+                    return "SLOT ORDER. Your Slot #1 Relic triggers TWICE per match, gains +0.35x DMG Mult & extra-turn cap rises by +1!";
+                case CaroRelicType.MirrorPrism:
+                    return "SLOT ORDER. Copies & amplifies the effect, DMG, Shield or charges of the Relic directly to its right! Drag slots in Shop.";
+                case CaroRelicType.TorusRing:
+                    return "RULE-BENDER. Your horizontal X lines wrap seamlessly across left and right board edges to unleash Finishers!";
+                case CaroRelicType.PhantomBridge:
+                    return "RULE-BENDER. Once per match, a 1-gap line (XX_XX or X_XXX) manifests a Phantom X to complete a Finisher!";
+                default:
+                    return relic.description;
+            }
+        }
 
         public static TowerFloorBlind GetFloorBlind(int floorNumber)
             => FloorBlinds[XOMath.Clamp(floorNumber - 1, 0, FloorBlinds.Length - 1)];

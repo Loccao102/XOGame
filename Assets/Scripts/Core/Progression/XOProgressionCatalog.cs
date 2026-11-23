@@ -15,7 +15,7 @@ namespace XOPlayable.Core
         {
             new XOMissionData { id = 0, description = "Win a match within 15 moves",          rewardCoins = 25 },
             new XOMissionData { id = 1, description = "Win with a 5-in-a-row diagonal line",  rewardCoins = 30 },
-            new XOMissionData { id = 2, description = "Use Bomb, Freeze or Swap and win",     rewardCoins = 25 },
+            new XOMissionData { id = 2, description = "Use Bomb, Freeze or Swap in Tower & win", rewardCoins = 25 },
             new XOMissionData { id = 3, description = "Reach a 2+ Win Streak",                rewardCoins = 35 },
             new XOMissionData { id = 4, description = "Clear a Tower Floor or 1300+ ELO Bot", rewardCoins = 40 }
         };
@@ -77,7 +77,7 @@ namespace XOPlayable.Core
                 styleTitle = "Cryo Tactician (Can Freeze!)",
                 counterSkill = BotCounterSkill.CryoFreeze,
                 mistakeChance = 0.0f,
-                greetingLines = new[] { "Careful—I can FREEZE squares on the board too!", "Let's see how you play when the board turns to ice!" },
+                greetingLines = new[] { "Careful - I can FREEZE squares on the board too!", "Let's see how you play when the board turns to ice!" },
                 onPlayerGoodMoveLines = new[] { "Cold and calculated! Nice move!", "Hmph, you spotted my trap." },
                 onBotThreatLines = new[] { "Winter closes in! Try blocking both ends!", "Four connected! Feel the chill?" },
                 onPlayerSkillUsedLines = new[] { "Two can play the skill game!", "Bold move! Don't forget I have ice magic too." },

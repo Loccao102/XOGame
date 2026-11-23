@@ -31,43 +31,83 @@ namespace XOPlayable.UI
         // pixel coordinates and scaled to fit the viewport, like the lobby.
         private RectTransform _frameRT;
         private Vector2 _frameSize = new Vector2(1080f, 1920f);
-        private Image _turnBannerImg;
         private RectTransform _backBtnRT;
+        private RectTransform _resetBtnRT;
         private RectTransform _playerXRT;
         private RectTransform _playerORT;
         private RectTransform _rulesChipRT;
+        private RectTransform _settingsBtnRT;
+        private GameObject _settingsBtnObj;
         private RectTransform _turnBannerRT;
         private RectTransform _relicBarRT;
-        private RectTransform _statusBannerRT;
-        private readonly RectTransform[] _skillRTs = new RectTransform[6];
-        private int _skillCount;
+        private readonly RectTransform[] _primaryDockRTs = new RectTransform[3];
+        private GameObject _powersDrawerObj;
+        private RectTransform _powersDrawerRT;
+        private Image _powersBtnBg;
+        private Image _powersBtnIcon;
+        private Text _powersBtnLabel;
+        private XOPulseAnim _powersBtnPulse;
+        private Text _powersBadgeText;
+        private Image _powersBadgeBg;
         private GridLayoutGroup _boardGridLayout;
 
         private Text _playerXLabelText;
         private Text _playerXScoreText;
         private Text _playerOLabelText;
         private Text _playerOScoreText;
+        private GameObject _playerXHpBarObj;
+        private Image _playerXHpFillImg;
+        private GameObject _playerXShieldPillObj;
+        private Text _playerXShieldText;
+        private GameObject _bossOHpBarObj;
+        private Image _bossOHpFillImg;
         private Image _turnTimerFillImg;
-        private Text _turnRuleText;
+        private GameObject _turnCounterObj;
+        private Text _turnCounterText;
         private Image _playerXCardBg;
         private Image _playerOCardBg;
+        private Image _playerXIconImg;
+        private Image _playerOIconImg;
+
+        private sealed class SkillTileVisual
+        {
+            public ActiveSkillTargeting targetingMode;
+            public string defaultLabel;
+            public Color defaultBg;
+            public Color defaultTxt;
+            public Image bg;
+            public Text label;
+            public XOPulseAnim iconPulse;
+        }
 
         private Text _hintBadgeText;
+        private Image _hintBadgeBg;
         private Text _undoBadgeText;
+        private Image _undoBadgeBg;
         private Text _bombBadgeText;
+        private Image _bombBadgeBg;
         private Text _freezeBadgeText;
+        private Image _freezeBadgeBg;
         private Text _swapBadgeText;
+        private Image _swapBadgeBg;
+        private readonly List<SkillTileVisual> _targetingSkillVisuals = new List<SkillTileVisual>();
         private Button _modeQuickBtn;
         private Text _modeQuickBtnText;
 
         private GameObject _relicBarObj;
         private Transform _relicIconsContainer;
+        private readonly Dictionary<CaroRelicType, RectTransform> _relicChipRTs = new Dictionary<CaroRelicType, RectTransform>();
         private readonly List<XOCellView> _cellViews = new List<XOCellView>();
         private int _currentGridSize;
+        private GameMode _lastMode;
+
+        public RectTransform GetRelicChipRT(CaroRelicType type)
+            => _relicChipRTs.TryGetValue(type, out RectTransform rt) ? rt : null;
 
         private readonly Action<int, int> _onCellClicked;
         private readonly Action _onHomeClicked;
         private readonly Action _onModeQuickClicked;
+        private readonly Action _onSettingsClicked;
         private Action<CaroRelic, bool> _onRelicClicked;
 
         public void SetRelicClickHandler(Action<CaroRelic, bool> onRelicClicked) => _onRelicClicked = onRelicClicked;
@@ -90,7 +130,8 @@ namespace XOPlayable.UI
             Action onBombClicked,
             Action onFreezeClicked,
             Action onSwapClicked,
-            Action onResetClicked)
+            Action onResetClicked,
+            Action onSettingsClicked = null)
         {
             _font = font;
             _store = store;
@@ -98,6 +139,7 @@ namespace XOPlayable.UI
             _onCellClicked = onCellClicked;
             _onHomeClicked = onHomeClicked;
             _onModeQuickClicked = onModeQuickClicked;
+            _onSettingsClicked = onSettingsClicked;
             _onHintClicked = onHintClicked;
             _onUndoClicked = onUndoClicked;
             _onBombClicked = onBombClicked;
@@ -121,75 +163,158 @@ namespace XOPlayable.UI
             BuildTurnBanner();
             BuildRelicBar();
             BuildBoardFrame();
-            BuildStatusBanner();
-            BuildSkillRow();
+            BuildSkillDockAndDrawer();
+        }
+
+        /// <summary>Closes the floating Powers drawer if currently open.</summary>
+        public void ClosePowersDrawer()
+        {
+            if (_powersDrawerObj != null && _powersDrawerObj.activeSelf)
+            {
+                _powersDrawerObj.SetActive(false);
+            }
         }
 
         private void BuildTopBar()
         {
-            Button homeBtn = XOUIBuilder.Create3DButton(_frameRT, _font, "", new Vector2(76f, 76f), Color.white, XOProceduralAssets.ColInk, 16);
+            Button homeBtn = XOUIBuilder.Create3DButton(_frameRT, _font, "", new Vector2(88f, 80f), Color.white, XOProceduralAssets.ColInk, 18);
             homeBtn.name = "BackButton";
             _backBtnRT = homeBtn.GetComponent<RectTransform>();
-            XOUIBuilder.CreateIconImage(_backBtnRT, XOProceduralAssets.IconHome, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 44f));
-            homeBtn.onClick.AddListener(() => _onHomeClicked?.Invoke());
+            XOUIBuilder.CreateIconImage(_backBtnRT, XOProceduralAssets.IconHome, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(48f, 48f));
+            homeBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onHomeClicked?.Invoke(); });
 
-            _playerXCardBg = BuildPlayerCard("PlayerXCard", XOProceduralAssets.XPieceSprite, out _playerXRT, out _playerXLabelText, out _playerXScoreText);
-            _playerOCardBg = BuildPlayerCard("PlayerOCard", XOProceduralAssets.OPieceSprite, out _playerORT, out _playerOLabelText, out _playerOScoreText);
-
-            _modeQuickBtn = XOUIBuilder.Create3DButton(_frameRT, _font, "Rules", new Vector2(100f, 76f), XOUIColors.Violet200, XOUIColors.Violet800, 22);
+            _modeQuickBtn = XOUIBuilder.Create3DButton(_frameRT, _font, "Mode · Classic 10×10", new Vector2(268f, 80f), XOUIColors.Violet200, XOUIColors.Violet800, 25);
             _modeQuickBtn.name = "RulesChip";
             _rulesChipRT = _modeQuickBtn.GetComponent<RectTransform>();
             _modeQuickBtnText = _modeQuickBtn.GetComponentInChildren<Text>();
-            _modeQuickBtn.onClick.AddListener(() => _onModeQuickClicked?.Invoke());
+            _modeQuickBtnText.resizeTextForBestFit = true;
+            _modeQuickBtnText.resizeTextMinSize = 17;
+            _modeQuickBtnText.resizeTextMaxSize = 25;
+            _modeQuickBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onModeQuickClicked?.Invoke(); });
+
+            Button settingsBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconSwap, "Settings", new Vector2(335f, 80f), XOUIColors.Sky100, XOUIColors.Sky600, 25, centerContent: true);
+            settingsBtn.name = "BattleSettingsButton";
+            _settingsBtnObj = settingsBtn.gameObject;
+            _settingsBtnRT = settingsBtn.GetComponent<RectTransform>();
+            Text sTxt = settingsBtn.GetComponentInChildren<Text>();
+            if (sTxt != null) { sTxt.resizeTextForBestFit = true; sTxt.resizeTextMinSize = 17; sTxt.resizeTextMaxSize = 25; }
+            settingsBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onSettingsClicked?.Invoke(); });
+
+            Button resetBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconUndo, "Reset", new Vector2(335f, 80f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 26, centerContent: true);
+            resetBtn.name = "ResetButton";
+            _resetBtnRT = resetBtn.GetComponent<RectTransform>();
+            resetBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onResetClicked?.Invoke(); });
+
+            _playerXCardBg = BuildPlayerCard("PlayerXCard", XOProceduralAssets.XPieceSprite, out _playerXRT, out _playerXIconImg, out _playerXLabelText, out _playerXScoreText, out _playerXHpBarObj, out _playerXHpFillImg, out _playerXShieldPillObj, out _playerXShieldText, isBossCard: false);
+            _playerOCardBg = BuildPlayerCard("PlayerOCard", XOProceduralAssets.OPieceSprite, out _playerORT, out _playerOIconImg, out _playerOLabelText, out _playerOScoreText, out _bossOHpBarObj, out _bossOHpFillImg, out _, out _, isBossCard: true);
         }
 
-        private Image BuildPlayerCard(string name, Sprite icon, out RectTransform rt, out Text labelTxt, out Text scoreTxt)
+        private Image BuildPlayerCard(
+            string name,
+            Sprite icon,
+            out RectTransform rt,
+            out Image pieceIconImg,
+            out Text labelTxt,
+            out Text scoreTxt,
+            out GameObject hpBarObj,
+            out Image hpFillImg,
+            out GameObject shieldPillObj,
+            out Text shieldTxt,
+            bool isBossCard)
         {
             GameObject obj = XOUIBuilder.CreateUIObject(name, _frameRT);
             rt = obj.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(400f, 104f);
+            rt.sizeDelta = new Vector2(498f, 104f);
 
             Image bg = obj.AddComponent<Image>();
-            bg.sprite = XOProceduralAssets.CardPanelSprite;
+            bg.sprite = XOProceduralAssets.Button3DSprite;
             bg.type = Image.Type.Sliced;
             bg.color = Color.white;
             bg.raycastTarget = false;
 
-            XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0f, 0.5f), new Vector2(56f, 0f), new Vector2(62f, 62f));
+            pieceIconImg = XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0f, 0.5f), new Vector2(56f, 3f), new Vector2(64f, 64f));
 
-            labelTxt = XOUIBuilder.CreateText(rt, _font, "You (X)", 20, FontStyle.Bold, TextAnchor.MiddleLeft);
+            labelTxt = XOUIBuilder.CreateText(rt, _font, "You (X)", 28, FontStyle.Bold, TextAnchor.MiddleLeft);
             labelTxt.resizeTextForBestFit = true;
-            labelTxt.resizeTextMinSize = 12;
-            labelTxt.resizeTextMaxSize = 20;
-            labelTxt.rectTransform.offsetMin = new Vector2(100f, 6f);
-            labelTxt.rectTransform.offsetMax = new Vector2(-84f, -6f);
+            labelTxt.resizeTextMinSize = 16;
+            labelTxt.resizeTextMaxSize = 28;
+            labelTxt.rectTransform.offsetMin = new Vector2(100f, 18f);
+            labelTxt.rectTransform.offsetMax = new Vector2(-96f, -6f);
 
             scoreTxt = XOUIBuilder.CreateText(rt, _font, "0", 48, FontStyle.Bold, TextAnchor.MiddleRight);
-            scoreTxt.rectTransform.offsetMin = new Vector2(0f, 4f);
-            scoreTxt.rectTransform.offsetMax = new Vector2(-24f, -4f);
+            scoreTxt.resizeTextForBestFit = true;
+            scoreTxt.resizeTextMinSize = 26;
+            scoreTxt.resizeTextMaxSize = 48;
+            scoreTxt.rectTransform.anchorMin = new Vector2(1f, 0f);
+            scoreTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            scoreTxt.rectTransform.offsetMin = new Vector2(-96f, 8f);
+            scoreTxt.rectTransform.offsetMax = new Vector2(-20f, -4f);
+
+            // Tower 2.0 embedded HP bar along the bottom inside the card (hidden in Basic / Tower 1.0)
+            hpBarObj = XOUIBuilder.CreateUIObject("CombatHpTrack", rt);
+            RectTransform hpRT = hpBarObj.GetComponent<RectTransform>();
+            hpRT.anchorMin = new Vector2(0f, 0f);
+            hpRT.anchorMax = new Vector2(1f, 0f);
+            hpRT.pivot = new Vector2(0.5f, 0f);
+            hpRT.offsetMin = new Vector2(98f, 10f);
+            hpRT.offsetMax = new Vector2(-22f, 22f);
+            Image trackImg = hpBarObj.AddComponent<Image>();
+            trackImg.sprite = XOProceduralAssets.PillSprite;
+            trackImg.color = new Color(0.12f, 0.16f, 0.26f, 0.22f);
+            trackImg.raycastTarget = false;
+
+            GameObject fillObj = XOUIBuilder.CreateUIObject("CombatHpFill", hpRT);
+            hpFillImg = fillObj.AddComponent<Image>();
+            hpFillImg.sprite = XOProceduralAssets.PillSprite;
+            hpFillImg.type = Image.Type.Filled;
+            hpFillImg.fillMethod = Image.FillMethod.Horizontal;
+            hpFillImg.color = isBossCard ? XOProceduralAssets.ColCoral : XOProceduralAssets.ColMint;
+            hpFillImg.raycastTarget = false;
+            hpBarObj.SetActive(false);
+
+            shieldPillObj = null;
+            shieldTxt = null;
+            if (!isBossCard)
+            {
+                shieldPillObj = XOUIBuilder.CreateUIObject("ShieldBadge", rt);
+                RectTransform sRT = shieldPillObj.GetComponent<RectTransform>();
+                sRT.SetAnchor(new Vector2(1f, 1f), new Vector2(1f, 1f));
+                sRT.anchoredPosition = new Vector2(-14f, -8f);
+                sRT.sizeDelta = new Vector2(88f, 28f);
+                Image sBg = shieldPillObj.AddComponent<Image>();
+                sBg.sprite = XOProceduralAssets.PillSprite;
+                sBg.type = Image.Type.Sliced;
+                sBg.color = XOUIColors.Sky500;
+                sBg.raycastTarget = false;
+                shieldTxt = XOUIBuilder.CreateText(sRT, _font, "+0", 16, FontStyle.Bold, TextAnchor.MiddleCenter);
+                shieldTxt.color = Color.white;
+                shieldPillObj.SetActive(false);
+            }
+
             return bg;
         }
 
         private void BuildTurnBanner()
         {
+            // Single unified Turn & Status Banner (eliminates redundant StatusBanner clutter below the board).
             GameObject obj = XOUIBuilder.CreateUIObject("TurnBanner", _frameRT);
             _turnBannerRT = obj.GetComponent<RectTransform>();
-            _turnBannerRT.sizeDelta = new Vector2(960f, 64f);
+            _turnBannerRT.sizeDelta = new Vector2(1020f, 78f);
 
-            _turnBannerImg = obj.AddComponent<Image>();
-            _turnBannerImg.sprite = XOProceduralAssets.PillSprite;
-            _turnBannerImg.type = Image.Type.Sliced;
-            _turnBannerImg.color = _store.ActiveTheme.panelSurfaceColor.ToUnityColor();
-            _turnBannerImg.raycastTarget = false;
+            StatusBannerImg = obj.AddComponent<Image>();
+            StatusBannerImg.sprite = XOProceduralAssets.Pill3DSprite;
+            StatusBannerImg.type = Image.Type.Sliced;
+            StatusBannerImg.color = _store.ActiveTheme.panelSurfaceColor.ToUnityColor();
+            StatusBannerImg.raycastTarget = false;
 
-            // Timer bar sits inside the bottom edge of the banner.
+            // Timer bar sits cleanly inside the bottom edge of the unified banner.
             GameObject timerTrack = XOUIBuilder.CreateUIObject("TimerTrack", _turnBannerRT);
             RectTransform ttRT = timerTrack.GetComponent<RectTransform>();
             ttRT.anchorMin = new Vector2(0f, 0f);
             ttRT.anchorMax = new Vector2(1f, 0f);
             ttRT.pivot = new Vector2(0.5f, 0f);
-            ttRT.offsetMin = new Vector2(32f, 8f);
-            ttRT.offsetMax = new Vector2(-32f, 18f);
+            ttRT.offsetMin = new Vector2(34f, 10f);
+            ttRT.offsetMax = new Vector2(-34f, 20f);
             Image trackImg = timerTrack.AddComponent<Image>();
             trackImg.sprite = XOProceduralAssets.PillSprite;
             trackImg.color = XOProceduralAssets.ColTileEdge;
@@ -203,9 +328,28 @@ namespace XOPlayable.UI
             _turnTimerFillImg.color = XOProceduralAssets.ColMint;
             _turnTimerFillImg.raycastTarget = false;
 
-            _turnRuleText = XOUIBuilder.CreateText(_turnBannerRT, _font, "Your turn · Connect 5 to win", 26, FontStyle.Bold, TextAnchor.MiddleCenter);
-            _turnRuleText.rectTransform.offsetMin = new Vector2(24f, 16f);
-            _turnRuleText.rectTransform.offsetMax = new Vector2(-24f, -2f);
+            StatusBannerText = XOUIBuilder.CreateText(_turnBannerRT, _font, "Your turn (X) · Connect 5", 29, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StatusBannerText.color = _store.ActiveTheme.primaryTextColor.ToUnityColor();
+            StatusBannerText.resizeTextForBestFit = true;
+            StatusBannerText.resizeTextMinSize = 18;
+            StatusBannerText.resizeTextMaxSize = 29;
+            StatusBannerText.rectTransform.offsetMin = new Vector2(26f, 20f);
+            StatusBannerText.rectTransform.offsetMax = new Vector2(-26f, -4f);
+
+            // Compact counter pill shown on the right ONLY for Tower hands or Puzzle move limits.
+            _turnCounterObj = XOUIBuilder.CreateUIObject("TurnCounterPill", _turnBannerRT);
+            RectTransform tcRT = _turnCounterObj.GetComponent<RectTransform>();
+            tcRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
+            tcRT.anchoredPosition = new Vector2(-20f, 5f);
+            tcRT.sizeDelta = new Vector2(162f, 44f);
+            Image tcBg = _turnCounterObj.AddComponent<Image>();
+            tcBg.sprite = XOProceduralAssets.PillSprite;
+            tcBg.type = Image.Type.Sliced;
+            tcBg.color = XOUIColors.Amber100;
+            tcBg.raycastTarget = false;
+            _turnCounterText = XOUIBuilder.CreateText(tcRT, _font, "", 22, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _turnCounterText.color = XOUIColors.Amber700;
+            _turnCounterObj.SetActive(false);
         }
 
         private void BuildRelicBar()
@@ -215,14 +359,14 @@ namespace XOPlayable.UI
             _relicBarRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
 
             Image bg = _relicBarObj.AddComponent<Image>();
-            bg.sprite = XOProceduralAssets.RecessedSlotSprite;
+            bg.sprite = XOProceduralAssets.ModalTraySprite;
             bg.type = Image.Type.Sliced;
-            bg.color = XOUIColors.Slate100;
+            bg.color = new Color(0.91f, 0.92f, 0.97f, 0.96f);
             bg.raycastTarget = false;
 
             HorizontalLayoutGroup hlg = _relicBarObj.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(10, 10, 8, 8);
-            hlg.spacing = 10f;
+            hlg.padding = new RectOffset(12, 12, 10, 10);
+            hlg.spacing = 12f;
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
             hlg.childForceExpandWidth = true;
@@ -238,84 +382,189 @@ namespace XOPlayable.UI
             GameObject frameObj = XOUIBuilder.CreateUIObject("BoardOuterFrame", _frameRT);
             BoardOuterFrameRT = frameObj.GetComponent<RectTransform>();
             BoardOuterFrameRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-            BoardOuterFrameRT.sizeDelta = new Vector2(920f, 920f);
+            BoardOuterFrameRT.sizeDelta = new Vector2(1000f, 1000f);
 
             BoardOuterFrameImg = frameObj.AddComponent<Image>();
-            BoardOuterFrameImg.sprite = XOProceduralAssets.CardPanelSprite;
+            BoardOuterFrameImg.sprite = XOProceduralAssets.Button3DSprite;
             BoardOuterFrameImg.type = Image.Type.Sliced;
             BoardOuterFrameImg.color = _store.ActiveTheme.boardFrameColor.ToUnityColor();
 
             GameObject gridObj = XOUIBuilder.CreateUIObject("BoardGridContainer", BoardOuterFrameRT);
             BoardGridContainerRT = gridObj.GetComponent<RectTransform>();
-            BoardGridContainerRT.offsetMin = new Vector2(14f, 14f);
-            BoardGridContainerRT.offsetMax = new Vector2(-14f, -14f);
+            BoardGridContainerRT.offsetMin = new Vector2(10f, 14f);
+            BoardGridContainerRT.offsetMax = new Vector2(-10f, -10f);
 
             _boardGridLayout = gridObj.AddComponent<GridLayoutGroup>();
             _boardGridLayout.childAlignment = TextAnchor.MiddleCenter;
         }
 
-        private void BuildStatusBanner()
+        private void BuildSkillDockAndDrawer()
         {
-            GameObject bannerObj = XOUIBuilder.CreateUIObject("StatusBanner", _frameRT);
-            _statusBannerRT = bannerObj.GetComponent<RectTransform>();
-            _statusBannerRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _targetingSkillVisuals.Clear();
 
-            StatusBannerImg = bannerObj.AddComponent<Image>();
-            StatusBannerImg.sprite = XOProceduralAssets.PillSprite;
-            StatusBannerImg.type = Image.Type.Sliced;
-            StatusBannerImg.color = _store.ActiveTheme.panelSurfaceColor.ToUnityColor();
-            StatusBannerImg.raycastTarget = false;
+            // Minimalist 3-button primary dock: Hint, Undo, Powers (opens Bomb / Freeze / Swap drawer).
+            _primaryDockRTs[0] = BuildSkillTile(
+                _frameRT, XOProceduralAssets.IconHint, "Hint", XOProceduralAssets.ColSun, XOProceduralAssets.ColInk,
+                () => { ClosePowersDrawer(); _onHintClicked?.Invoke(); },
+                hasBadge: true, ActiveSkillTargeting.None, out _hintBadgeText, out _hintBadgeBg, out _, out _, out _);
 
-            StatusBannerText = XOUIBuilder.CreateText(_statusBannerRT, _font, "Your move! Tap any square to place X.", 24, FontStyle.Bold, TextAnchor.MiddleCenter);
-            StatusBannerText.color = _store.ActiveTheme.primaryTextColor.ToUnityColor();
-            StatusBannerText.rectTransform.offsetMin = new Vector2(20f, 4f);
-            StatusBannerText.rectTransform.offsetMax = new Vector2(-20f, -4f);
+            _primaryDockRTs[1] = BuildSkillTile(
+                _frameRT, XOProceduralAssets.IconUndo, "Undo", XOProceduralAssets.ColSky, Color.white,
+                () => { ClosePowersDrawer(); _onUndoClicked?.Invoke(); },
+                hasBadge: true, ActiveSkillTargeting.None, out _undoBadgeText, out _undoBadgeBg, out _, out _, out _);
+
+            _primaryDockRTs[2] = BuildSkillTile(
+                _frameRT, XOProceduralAssets.IconLightning, "Powers", XOProceduralAssets.ColLilac, Color.white,
+                OnPowersToggleClicked,
+                hasBadge: true, ActiveSkillTargeting.None, out _powersBadgeText, out _powersBadgeBg, out _powersBtnBg, out _powersBtnIcon, out _powersBtnLabel);
+
+            if (_powersBtnIcon != null)
+            {
+                _powersBtnPulse = _powersBtnIcon.gameObject.AddComponent<XOPulseAnim>();
+                _powersBtnPulse.scaleAmount = 0.14f;
+                _powersBtnPulse.tiltDegrees = 10f;
+                _powersBtnPulse.speed = 6.5f;
+                _powersBtnPulse.enabled = false;
+            }
+
+            // Floating 3D Powers drawer (Bomb, Freeze, Swap) - keeps the main play screen calm & spacious!
+            _powersDrawerObj = XOUIBuilder.CreateUIObject("PowersDrawer", _frameRT);
+            _powersDrawerRT = _powersDrawerObj.GetComponent<RectTransform>();
+            _powersDrawerRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _powersDrawerRT.sizeDelta = new Vector2(1020f, 186f);
+            Image drawerBg = _powersDrawerObj.AddComponent<Image>();
+            drawerBg.sprite = XOProceduralAssets.Button3DSprite;
+            drawerBg.type = Image.Type.Sliced;
+            drawerBg.color = XOUIColors.Violet100;
+            XOPopOnEnable drawerPop = _powersDrawerObj.AddComponent<XOPopOnEnable>();
+            drawerPop.delay = 0f;
+            drawerPop.duration = 0.20f;
+
+            HorizontalLayoutGroup hlg = _powersDrawerObj.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(16, 16, 14, 20);
+            hlg.spacing = 16f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            BuildSkillTile(
+                _powersDrawerRT, XOProceduralAssets.IconBomb, "Bomb", XOProceduralAssets.ColCoral, Color.white,
+                () => { ClosePowersDrawer(); _onBombClicked?.Invoke(); },
+                hasBadge: true, ActiveSkillTargeting.BombDestroy, out _bombBadgeText, out _bombBadgeBg, out _, out _, out _);
+
+            BuildSkillTile(
+                _powersDrawerRT, XOProceduralAssets.IconFreeze, "Freeze", XOUIColors.Sky400, Color.white,
+                () => { ClosePowersDrawer(); _onFreezeClicked?.Invoke(); },
+                hasBadge: true, ActiveSkillTargeting.FreezeTile, out _freezeBadgeText, out _freezeBadgeBg, out _, out _, out _);
+
+            BuildSkillTile(
+                _powersDrawerRT, XOProceduralAssets.IconSwap, "Swap", XOProceduralAssets.ColLilac, Color.white,
+                () => { ClosePowersDrawer(); _onSwapClicked?.Invoke(); },
+                hasBadge: true, ActiveSkillTargeting.SwapPiece, out _swapBadgeText, out _swapBadgeBg, out _, out _, out _);
+
+            _powersDrawerObj.SetActive(false);
         }
 
-        private void BuildSkillRow()
+        private void OnPowersToggleClicked()
         {
-            _skillCount = 0;
-            _hintBadgeText = BuildSkillTile(XOProceduralAssets.IconHint, "Hint", XOProceduralAssets.ColSun, XOProceduralAssets.ColInk, _onHintClicked, hasBadge: true);
-            _undoBadgeText = BuildSkillTile(XOProceduralAssets.IconUndo, "Undo", XOProceduralAssets.ColSky, Color.white, _onUndoClicked, hasBadge: true);
-            _bombBadgeText = BuildSkillTile(XOProceduralAssets.IconBomb, "Bomb", XOProceduralAssets.ColCoral, Color.white, _onBombClicked, hasBadge: true);
-            _freezeBadgeText = BuildSkillTile(XOProceduralAssets.IconFreeze, "Freeze", XOUIColors.Sky400, Color.white, _onFreezeClicked, hasBadge: true);
-            _swapBadgeText = BuildSkillTile(XOProceduralAssets.IconSwap, "Swap", XOProceduralAssets.ColLilac, Color.white, _onSwapClicked, hasBadge: true);
-            BuildSkillTile(XOProceduralAssets.IconNewGame, "Reset", XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, _onResetClicked, hasBadge: false);
+            if (_store != null && _store.SkillTargeting != ActiveSkillTargeting.None)
+            {
+                ClosePowersDrawer();
+                // Re-clicking the armed skill cleanly cancels targeting.
+                switch (_store.SkillTargeting)
+                {
+                    case ActiveSkillTargeting.BombDestroy: _onBombClicked?.Invoke(); break;
+                    case ActiveSkillTargeting.FreezeTile:  _onFreezeClicked?.Invoke(); break;
+                    case ActiveSkillTargeting.SwapPiece:   _onSwapClicked?.Invoke(); break;
+                }
+                return;
+            }
+
+            if (_powersDrawerObj == null) return;
+            bool nextOpen = !_powersDrawerObj.activeSelf;
+            _powersDrawerObj.SetActive(nextOpen);
+            if (nextOpen) _powersDrawerObj.transform.SetAsLastSibling();
         }
 
-        private Text BuildSkillTile(Sprite icon, string label, Color bgCol, Color txtCol, Action onClick, bool hasBadge)
+        private RectTransform BuildSkillTile(
+            RectTransform parent,
+            Sprite icon,
+            string label,
+            Color bgCol,
+            Color txtCol,
+            Action onClick,
+            bool hasBadge,
+            ActiveSkillTargeting targetingMode,
+            out Text badgeText,
+            out Image badgeBg,
+            out Image tileBg,
+            out Image tileIcon,
+            out Text tileLabel)
         {
-            Button btn = XOUIBuilder.Create3DButton(_frameRT, _font, label, new Vector2(144f, 144f), bgCol, txtCol, 24);
+            badgeText = null;
+            badgeBg = null;
+
+            Button btn = XOUIBuilder.Create3DButton(parent, _font, label, new Vector2(320f, 176f), bgCol, txtCol, 31);
             btn.name = "Skill_" + label;
             RectTransform rt = btn.GetComponent<RectTransform>();
             btn.onClick.AddListener(() => onClick?.Invoke());
-            _skillRTs[_skillCount++] = rt;
+            tileBg = btn.GetComponent<Image>();
 
-            XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(66f, 66f)).name = "SkillIcon";
+            Image ico = XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0.5f, 0.64f), Vector2.zero, new Vector2(76f, 76f));
+            ico.name = "SkillIcon";
+            tileIcon = ico;
 
             Text lbl = btn.GetComponentInChildren<Text>();
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 20;
+            lbl.resizeTextMaxSize = 31;
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-            lbl.rectTransform.anchorMax = new Vector2(1f, 0.30f);
-            lbl.rectTransform.offsetMin = new Vector2(4f, 8f);
-            lbl.rectTransform.offsetMax = new Vector2(-4f, 0f);
+            lbl.rectTransform.anchorMax = new Vector2(1f, 0.34f);
+            lbl.rectTransform.offsetMin = new Vector2(8f, 12f);
+            lbl.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            tileLabel = lbl;
 
-            if (!hasBadge) return null;
+            if (targetingMode != ActiveSkillTargeting.None)
+            {
+                XOPulseAnim pulse = ico.gameObject.AddComponent<XOPulseAnim>();
+                pulse.scaleAmount = 0.14f;
+                pulse.tiltDegrees = 10f;
+                pulse.speed = 6.5f;
+                pulse.enabled = false;
+                _targetingSkillVisuals.Add(new SkillTileVisual
+                {
+                    targetingMode = targetingMode,
+                    defaultLabel = label,
+                    defaultBg = bgCol,
+                    defaultTxt = txtCol,
+                    bg = tileBg,
+                    label = lbl,
+                    iconPulse = pulse
+                });
+            }
 
-            GameObject badgeObj = XOUIBuilder.CreateUIObject("StockBadge", rt);
-            RectTransform bRT = badgeObj.GetComponent<RectTransform>();
-            bRT.SetAnchor(new Vector2(1f, 1f), new Vector2(1f, 1f));
-            bRT.anchoredPosition = new Vector2(-14f, -14f);
-            bRT.sizeDelta = new Vector2(44f, 34f);
+            if (hasBadge)
+            {
+                GameObject badgeObj = XOUIBuilder.CreateUIObject("StockBadge", rt);
+                RectTransform bRT = badgeObj.GetComponent<RectTransform>();
+                bRT.SetAnchor(new Vector2(1f, 1f), new Vector2(1f, 1f));
+                bRT.anchoredPosition = new Vector2(-16f, -16f);
+                bRT.sizeDelta = new Vector2(58f, 40f);
 
-            Image bBg = badgeObj.AddComponent<Image>();
-            bBg.sprite = XOProceduralAssets.PillSprite;
-            bBg.type = Image.Type.Sliced;
-            bBg.color = XOProceduralAssets.ColInk;
-            bBg.raycastTarget = false;
+                Image bBg = badgeObj.AddComponent<Image>();
+                bBg.sprite = XOProceduralAssets.PillSprite;
+                bBg.type = Image.Type.Sliced;
+                bBg.color = XOProceduralAssets.ColInk;
+                bBg.raycastTarget = false;
 
-            Text bTxt = XOUIBuilder.CreateText(bRT, _font, "1", 20, FontStyle.Bold, TextAnchor.MiddleCenter);
-            bTxt.color = Color.white;
-            return bTxt;
+                Text bTxt = XOUIBuilder.CreateText(bRT, _font, "1", 23, FontStyle.Bold, TextAnchor.MiddleCenter);
+                bTxt.color = Color.white;
+                badgeText = bTxt;
+                badgeBg = bBg;
+            }
+
+            return rt;
         }
 
         /// <summary>Rebuilds board cell GameObjects only when grid dimensions change.</summary>
@@ -357,10 +606,10 @@ namespace XOPlayable.UI
         {
             if (_boardGridLayout == null || BoardOuterFrameRT == null) return;
             int s = Mathf.Max(1, size);
-            float boardPixelWidth = BoardOuterFrameRT.sizeDelta.x - 28f;
-            float spacing = (s <= 10) ? 5f : 3.5f;
+            float boardPixelSpan = Mathf.Min(BoardOuterFrameRT.sizeDelta.x - 20f, BoardOuterFrameRT.sizeDelta.y - 24f);
+            float spacing = (s <= 6) ? 6f : (s <= 10) ? 4f : 2.5f;
             float totalSpacing = spacing * (s - 1);
-            float cellSize = Mathf.Floor((boardPixelWidth - totalSpacing) / s);
+            float cellSize = Mathf.Floor((boardPixelSpan - totalSpacing) / s);
 
             _boardGridLayout.spacing = new Vector2(spacing, spacing);
             _boardGridLayout.cellSize = new Vector2(cellSize, cellSize);
@@ -402,6 +651,12 @@ namespace XOPlayable.UI
                     bool isAboutToVanish = _engine.IsPieceAboutToVanish(r, c);
                     bool isBombTarget = targeting == ActiveSkillTargeting.BombDestroy && piece == targetOpponent;
                     bool isSwapTarget = targeting == ActiveSkillTargeting.SwapPiece && piece == targetOpponent;
+                    bool isBossCore = _engine.IsBossCoreCell(r, c);
+                    BossIntentType intentHere = (_engine.PendingBossIntentCell.IsValid
+                        && _engine.PendingBossIntentCell.x == r
+                        && _engine.PendingBossIntentCell.y == c)
+                        ? _engine.PendingBossIntentType
+                        : BossIntentType.None;
 
                     view.SetState(
                         piece,
@@ -415,23 +670,77 @@ namespace XOPlayable.UI
                         isBombTarget,
                         isSwapTarget,
                         isAboutToVanish,
-                        _engine.PieceSizes[r, c],
-                        animateLastMove && isLast);
+                        (_engine.VariantRule == XOVariantRule.GobbletStack) ? _engine.PieceSizes[r, c] : 0,
+                        animateLastMove && isLast,
+                        isBossCore,
+                        intentHere);
                 }
             }
+
+            // Tower 2.0 Axis 4: Subtle golden/amber shape-completion ring ONLY during Player X's turn.
+            if (_engine.IsTower2Combat && _engine.State == MatchState.Playing && _engine.CurrentTurn == CellPiece.X && !_store.IsAIThinking)
+            {
+                List<XOCellPos> shapeHints = XOTower2Combat.GetShapeCompletionHints(_engine, t => XORoguelikeRunManager.HasRelic(t));
+                for (int i = 0; i < shapeHints.Count; i++)
+                {
+                    XOCellView hintView = GetCellView(shapeHints[i].x, shapeHints[i].y);
+                    if (hintView != null) hintView.SetShapeHint(true);
+                }
+            }
+
+            RefreshSkillTargetingVisuals();
         }
 
-        /// <summary>Refreshes player/AI turn labels, scores, mode pill, and timer fill bar.</summary>
+        /// <summary>Refreshes player/AI turn labels, scores/HP bars, mode pill, and timer fill bar.</summary>
         public void RefreshTurnAndScore(GameMode mode, float turnTimeLimit)
         {
-            if (_playerXLabelText != null) _playerXLabelText.text = (mode == GameMode.TwoPlayerLocal) ? "Player 1 (X)" : "You (X)";
+            _lastMode = mode;
+            bool isTowerAny = mode == GameMode.TowerClimb || mode == GameMode.Tower2;
+            bool isTower2 = mode == GameMode.Tower2;
+            CellPiece leftPiece = _store.GetLeftCardPiece(mode);
+            CellPiece rightPiece = _store.GetRightCardPiece(mode);
+            string leftSym = leftPiece == CellPiece.X ? "X" : "O";
+            string rightSym = rightPiece == CellPiece.X ? "X" : "O";
+
+            if (_playerXIconImg != null)
+                _playerXIconImg.sprite = leftPiece == CellPiece.X ? XOProceduralAssets.XPieceSprite : XOProceduralAssets.OPieceSprite;
+            if (_playerOIconImg != null)
+                _playerOIconImg.sprite = rightPiece == CellPiece.X ? XOProceduralAssets.XPieceSprite : XOProceduralAssets.OPieceSprite;
+
+            XOThemePalette theme = _store.ActiveTheme;
+            if (_playerXScoreText != null)
+                _playerXScoreText.color = (leftPiece == CellPiece.X ? theme.xColor : theme.oColor).ToUnityColor();
+            if (_playerOScoreText != null)
+                _playerOScoreText.color = (rightPiece == CellPiece.X ? theme.xColor : theme.oColor).ToUnityColor();
+
+            float labelBottom = isTower2 ? 22f : 8f;
+            if (_playerXLabelText != null)
+            {
+                _playerXLabelText.rectTransform.offsetMin = new Vector2(100f, labelBottom);
+                _playerXLabelText.rectTransform.offsetMax = new Vector2(-96f, -6f);
+                _playerXLabelText.text = isTower2
+                    ? $"You · {XORoguelikeRunManager.PlayerHp}/{XORoguelikeRunManager.PlayerMaxHp} HP"
+                    : (mode == GameMode.TwoPlayerLocal ? $"Player 1 ({leftSym})" : $"You ({leftSym})");
+            }
+            if (_playerXScoreText != null)
+            {
+                _playerXScoreText.rectTransform.offsetMin = new Vector2(-96f, labelBottom);
+                _playerXScoreText.rectTransform.offsetMax = new Vector2(-20f, -4f);
+            }
 
             if (_playerOLabelText != null)
             {
+                _playerOLabelText.rectTransform.offsetMin = new Vector2(100f, labelBottom);
+                _playerOLabelText.rectTransform.offsetMax = new Vector2(-96f, -6f);
                 if (mode == GameMode.VsAI)
                 {
                     XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                    _playerOLabelText.text = $"{bot.botName} · {bot.eloRating}";
+                    _playerOLabelText.text = $"{bot.botName} ({rightSym}) · {bot.eloRating}";
+                }
+                else if (isTower2)
+                {
+                    TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
+                    _playerOLabelText.text = $"{blind.bossName} · {XORoguelikeRunManager.BossHp}/{XORoguelikeRunManager.BossMaxHp} HP";
                 }
                 else if (mode == GameMode.TowerClimb)
                 {
@@ -447,48 +756,142 @@ namespace XOPlayable.UI
                 }
                 else
                 {
-                    _playerOLabelText.text = "Player 2 (O)";
+                    _playerOLabelText.text = $"Player 2 ({rightSym})";
                 }
+            }
+            if (_playerOScoreText != null)
+            {
+                _playerOScoreText.rectTransform.offsetMin = new Vector2(-96f, labelBottom);
+                _playerOScoreText.rectTransform.offsetMax = new Vector2(-20f, -4f);
             }
 
             RefreshScoresOnly();
 
-            bool isXTurn = _engine.CurrentTurn == CellPiece.X;
-            if (_playerXCardBg != null) _playerXCardBg.color = isXTurn ? XOUIColors.Sky200 : Color.white;
-            if (_playerOCardBg != null) _playerOCardBg.color = !isXTurn ? XOUIColors.Rose200 : Color.white;
+            if (_playerXHpBarObj != null) _playerXHpBarObj.SetActive(isTower2);
+            if (_bossOHpBarObj != null) _bossOHpBarObj.SetActive(isTower2);
+            if (_playerXShieldPillObj != null)
+            {
+                bool showShield = isTower2 && XORoguelikeRunManager.PlayerShield > 0;
+                _playerXShieldPillObj.SetActive(showShield);
+                if (showShield && _playerXShieldText != null)
+                    _playerXShieldText.text = $"SH {XORoguelikeRunManager.PlayerShield}";
+            }
+            if (isTower2)
+            {
+                if (_playerXHpFillImg != null)
+                {
+                    float pRatio = Mathf.Clamp01(XORoguelikeRunManager.PlayerHp / (float)Mathf.Max(1, XORoguelikeRunManager.PlayerMaxHp));
+                    _playerXHpFillImg.fillAmount = pRatio;
+                    _playerXHpFillImg.color = pRatio <= 0.25f ? XOProceduralAssets.ColCoral : XOProceduralAssets.ColMint;
+                }
+                if (_bossOHpFillImg != null)
+                {
+                    float bRatio = Mathf.Clamp01(XORoguelikeRunManager.BossHp / (float)Mathf.Max(1, XORoguelikeRunManager.BossMaxHp));
+                    _bossOHpFillImg.fillAmount = bRatio;
+                    _bossOHpFillImg.color = bRatio <= 0.30f ? XOUIColors.Amber500 : XOProceduralAssets.ColCoral;
+                }
+            }
+
+            bool isLeftTurn = _engine.CurrentTurn == leftPiece;
+            Color leftActiveBg = leftPiece == CellPiece.X ? XOUIColors.Sky200 : XOUIColors.Rose200;
+            Color rightActiveBg = rightPiece == CellPiece.X ? XOUIColors.Sky200 : XOUIColors.Rose200;
+            if (_playerXCardBg != null) _playerXCardBg.color = isLeftTurn ? leftActiveBg : XOUIColors.Slate50;
+            if (_playerOCardBg != null) _playerOCardBg.color = !isLeftTurn ? rightActiveBg : XOUIColors.Slate50;
+            if (_playerXRT != null) _playerXRT.localScale = isLeftTurn ? new Vector3(1.03f, 1.03f, 1f) : new Vector3(0.97f, 0.97f, 1f);
+            if (_playerORT != null) _playerORT.localScale = !isLeftTurn ? new Vector3(1.03f, 1.03f, 1f) : new Vector3(0.97f, 0.97f, 1f);
 
             UpdateTimerVisual(turnTimeLimit);
 
             if (_modeQuickBtnText != null)
             {
-                _modeQuickBtnText.text = $"{_engine.BoardSize}×{_engine.BoardSize}\nWin {_engine.WinLength}";
+                _modeQuickBtnText.text = isTower2
+                    ? $"T2 Relics · F{XORoguelikeRunManager.CurrentFloor}/{XORoguelikeCatalog.FloorCount}"
+                    : (mode == GameMode.TowerClimb
+                        ? $"Relics · F{XORoguelikeRunManager.CurrentFloor}/{XORoguelikeCatalog.FloorCount}"
+                        : FormatBattleModeChip(mode, _engine.VariantRule, _engine.BoardSize));
             }
 
-            if (_turnRuleText != null)
-            {
-                string turnOwner = (_store.IsAIThinking)
-                    ? "Opponent is thinking…"
-                    : (isXTurn ? "Your turn (X)" : "Opponent turn (O)");
+            // Basic Mode has Settings button + NO Mode chip + NO Powers; Tower has Relics chip + Powers + NO Settings.
+            bool showPowers = isTowerAny;
+            if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
+            if (_settingsBtnObj != null) _settingsBtnObj.SetActive(!showPowers);
+            if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+            if (!showPowers) ClosePowersDrawer();
 
+            // Right counter pill only appears in Tower (hands left) or Puzzle (moves left).
+            bool showCounter = false;
+            if (_turnCounterObj != null && _turnCounterText != null)
+            {
                 if (mode == GameMode.PuzzleStage && _store.CurrentPuzzle != null)
                 {
-                    _turnRuleText.text = $"{_store.CurrentPuzzle.title} · {_store.PuzzleMovesLeft} moves left";
+                    showCounter = true;
+                    _turnCounterText.text = $"{_store.PuzzleMovesLeft} moves";
                 }
-                else if (mode == GameMode.TowerClimb)
+                else if (isTowerAny)
                 {
+                    showCounter = true;
                     TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
-                    int handsLeft = XORoguelikeRunManager.GetMoveLimit(blind) - XORoguelikeRunManager.PlayerMovesThisMatch;
-                    _turnRuleText.text = $"Floor {blind.floorNumber} · {Mathf.Max(0, handsLeft)} hands left · {turnOwner}";
+                    int handsLeft = Mathf.Max(0, XORoguelikeRunManager.GetMoveLimit(blind, _store.Coins) - XORoguelikeRunManager.PlayerMovesThisMatch);
+                    _turnCounterText.text = $"{handsLeft} hands";
                 }
-                else
+                _turnCounterObj.SetActive(showCounter);
+            }
+
+            if (StatusBannerText != null)
+            {
+                StatusBannerText.alignment = showCounter ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
+                StatusBannerText.rectTransform.offsetMin = new Vector2(showCounter ? 30f : 26f, 20f);
+                StatusBannerText.rectTransform.offsetMax = new Vector2(showCounter ? -194f : -26f, -4f);
+
+                // Keep active Bomb/Freeze/Swap or Hint prompts visible until cleared.
+                bool preservePrompt = _store.SkillTargeting != ActiveSkillTargeting.None || _store.ActiveHintCell.IsValid;
+                if (!preservePrompt)
                 {
-                    _turnRuleText.text = $"{turnOwner} · Connect {_engine.WinLength} to win";
+                    string activeSym = _engine.CurrentTurn == CellPiece.X ? "X" : "O";
+                    string turnOwner;
+                    if (_store.IsAIThinking)
+                    {
+                        turnOwner = $"AI ({activeSym}) is thinking...";
+                    }
+                    else if (mode == GameMode.TwoPlayerLocal)
+                    {
+                        turnOwner = isLeftTurn ? $"Player 1 turn ({leftSym})" : $"Player 2 turn ({rightSym})";
+                    }
+                    else
+                    {
+                        turnOwner = isLeftTurn ? $"Your turn ({leftSym})" : $"Opponent turn ({rightSym})";
+                    }
+
+                    if (mode == GameMode.PuzzleStage && _store.CurrentPuzzle != null)
+                    {
+                        StatusBannerText.text = $"{_store.CurrentPuzzle.title}";
+                    }
+                    else if (isTower2)
+                    {
+                        TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
+                        StatusBannerText.text = $"T2 Floor {blind.floorNumber} · {turnOwner} · Drain Boss HP!";
+                    }
+                    else if (mode == GameMode.TowerClimb)
+                    {
+                        TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
+                        StatusBannerText.text = $"Floor {blind.floorNumber} · {turnOwner}";
+                    }
+                    else
+                    {
+                        StatusBannerText.text = $"{turnOwner} · Connect {_engine.WinLength}";
+                    }
                 }
             }
         }
 
         public void RefreshScoresOnly()
         {
+            if (_lastMode == GameMode.Tower2)
+            {
+                if (_playerXScoreText != null) _playerXScoreText.text = XORoguelikeRunManager.PlayerHp.ToString();
+                if (_playerOScoreText != null) _playerOScoreText.text = XORoguelikeRunManager.BossHp.ToString();
+                return;
+            }
             if (_playerXScoreText != null) _playerXScoreText.text = _store.ScoreX.ToString();
             if (_playerOScoreText != null) _playerOScoreText.text = _store.ScoreO.ToString();
         }
@@ -501,27 +904,90 @@ namespace XOPlayable.UI
             _turnTimerFillImg.color = (ratio < 0.28f) ? XOProceduralAssets.ColCoral : XOProceduralAssets.ColMint;
         }
 
-        /// <summary>Updates tactical stock count badges on Hint/Undo/Bomb/Freeze/Swap buttons.</summary>
+        /// <summary>Updates tactical stock count badges on Hint/Undo/Powers &amp; drawer buttons plus active targeting highlights.</summary>
         public void RefreshBottomActionBadges()
         {
+            bool isPuzzle = _lastMode == GameMode.PuzzleStage;
             int undoTotal = _store.UndoStock + (XORoguelikeRunManager.IsTowerMatchActive ? XORoguelikeRunManager.FreeUndosRemainingThisMatch : 0);
-            SetBadge(_hintBadgeText, _store.HintStock);
-            SetBadge(_undoBadgeText, undoTotal);
-            SetBadge(_bombBadgeText, _store.BombStock);
-            SetBadge(_freezeBadgeText, _store.FreezeStock);
-            SetBadge(_swapBadgeText, _store.SwapStock);
+            int powersTotal = _store.BombStock + _store.FreezeStock + _store.SwapStock;
+            SetBadge(_hintBadgeText, _hintBadgeBg, _store.HintStock, isPuzzle, freeWhenEmptyInPuzzle: true);
+            SetBadge(_undoBadgeText, _undoBadgeBg, undoTotal, isPuzzle, freeWhenEmptyInPuzzle: true);
+            SetBadge(_powersBadgeText, _powersBadgeBg, powersTotal, isPuzzle, freeWhenEmptyInPuzzle: false);
+            SetBadge(_bombBadgeText, _bombBadgeBg, _store.BombStock, isPuzzle, freeWhenEmptyInPuzzle: false);
+            SetBadge(_freezeBadgeText, _freezeBadgeBg, _store.FreezeStock, isPuzzle, freeWhenEmptyInPuzzle: false);
+            SetBadge(_swapBadgeText, _swapBadgeBg, _store.SwapStock, isPuzzle, freeWhenEmptyInPuzzle: false);
+            RefreshSkillTargetingVisuals();
         }
 
-        private static void SetBadge(Text badgeText, int stock)
+        /// <summary>Highlights whichever targeting skill (Bomb/Freeze/Swap) is currently armed on both the drawer and primary Powers button.</summary>
+        public void RefreshSkillTargetingVisuals()
         {
-            if (badgeText != null) badgeText.text = (stock > 0) ? stock.ToString() : "AD";
+            ActiveSkillTargeting current = _store != null ? _store.SkillTargeting : ActiveSkillTargeting.None;
+            for (int i = 0; i < _targetingSkillVisuals.Count; i++)
+            {
+                SkillTileVisual s = _targetingSkillVisuals[i];
+                bool armed = current == s.targetingMode;
+                if (s.bg != null) s.bg.color = armed ? XOUIColors.Amber400 : s.defaultBg;
+                if (s.label != null)
+                {
+                    s.label.text = armed ? "Cancel" : s.defaultLabel;
+                    s.label.color = armed ? XOProceduralAssets.ColInk : s.defaultTxt;
+                }
+                if (s.iconPulse != null) s.iconPulse.enabled = armed;
+            }
+
+            // Mirror armed targeting state onto the primary "Powers" button for instant 1-tap awareness & cancel.
+            bool anyArmed = current != ActiveSkillTargeting.None;
+            if (_powersBtnBg != null) _powersBtnBg.color = anyArmed ? XOUIColors.Amber400 : XOProceduralAssets.ColLilac;
+            if (_powersBtnLabel != null)
+            {
+                _powersBtnLabel.text = anyArmed ? "Cancel" : "Powers";
+                _powersBtnLabel.color = anyArmed ? XOProceduralAssets.ColInk : Color.white;
+            }
+            if (_powersBtnIcon != null)
+            {
+                _powersBtnIcon.sprite = current switch
+                {
+                    ActiveSkillTargeting.BombDestroy => XOProceduralAssets.IconBomb,
+                    ActiveSkillTargeting.FreezeTile  => XOProceduralAssets.IconFreeze,
+                    ActiveSkillTargeting.SwapPiece   => XOProceduralAssets.IconSwap,
+                    _                                => XOProceduralAssets.IconLightning
+                };
+            }
+            if (_powersBtnPulse != null) _powersBtnPulse.enabled = anyArmed;
         }
 
-        /// <summary>Rebuilds equipped Roguelike Relic badges shown above the board in Tower mode.</summary>
+        private static void SetBadge(Text badgeText, Image badgeBg, int stock, bool isPuzzle = false, bool freeWhenEmptyInPuzzle = false)
+        {
+            bool hasStock = stock > 0;
+            if (hasStock)
+            {
+                if (badgeText != null) { badgeText.text = stock.ToString(); badgeText.color = Color.white; }
+                if (badgeBg != null) badgeBg.color = XOProceduralAssets.ColInk;
+            }
+            else if (isPuzzle)
+            {
+                if (badgeText != null)
+                {
+                    badgeText.text = freeWhenEmptyInPuzzle ? "FREE" : "0";
+                    badgeText.color = freeWhenEmptyInPuzzle ? XOProceduralAssets.ColInk : Color.white;
+                }
+                if (badgeBg != null) badgeBg.color = freeWhenEmptyInPuzzle ? XOProceduralAssets.ColMint : XOUIColors.Slate600;
+            }
+            else
+            {
+                if (badgeText != null) { badgeText.text = "AD"; badgeText.color = XOProceduralAssets.ColInk; }
+                if (badgeBg != null) badgeBg.color = XOUIColors.Amber400;
+            }
+        }
+
+        /// <summary>Rebuilds equipped Roguelike Relic collectible cards shown in the Battle Relic Deck.</summary>
         public void RefreshBattleRelicBar(GameMode mode)
         {
             if (_relicBarObj == null || _relicIconsContainer == null) return;
-            bool show = mode == GameMode.TowerClimb && XORoguelikeRunManager.EquippedRelics.Count > 0;
+            _relicChipRTs.Clear();
+            bool isTowerAny = mode == GameMode.TowerClimb || mode == GameMode.Tower2;
+            bool show = isTowerAny && XORoguelikeRunManager.EquippedRelics.Count > 0;
             _relicBarObj.SetActive(show);
             if (!show) return;
 
@@ -539,13 +1005,13 @@ namespace XOPlayable.UI
                 {
                     GameObject emptySlot = XOUIBuilder.CreateUIObject($"RelicSlotEmpty_{slot}", _relicIconsContainer);
                     Image emptyBg = emptySlot.AddComponent<Image>();
-                    emptyBg.sprite = XOProceduralAssets.RecessedSlotSprite;
+                    emptyBg.sprite = XOProceduralAssets.ModalTraySprite;
                     emptyBg.type = Image.Type.Sliced;
-                    emptyBg.color = new Color(0.86f, 0.89f, 0.95f, 0.75f);
+                    emptyBg.color = new Color(0.85f, 0.87f, 0.93f, 0.72f);
                     emptyBg.raycastTarget = false;
 
-                    Text emptyTxt = XOUIBuilder.CreateText(emptySlot.GetComponent<RectTransform>(), _font, "Empty", 12, FontStyle.Bold, TextAnchor.MiddleCenter);
-                    emptyTxt.color = new Color(XOProceduralAssets.ColMuted.r, XOProceduralAssets.ColMuted.g, XOProceduralAssets.ColMuted.b, 0.65f);
+                    Text emptyTxt = XOUIBuilder.CreateText(emptySlot.GetComponent<RectTransform>(), _font, $"Slot {slot + 1}", 18, FontStyle.Bold, TextAnchor.MiddleCenter);
+                    emptyTxt.color = new Color(XOProceduralAssets.ColMuted.r, XOProceduralAssets.ColMuted.g, XOProceduralAssets.ColMuted.b, 0.70f);
                     continue;
                 }
 
@@ -555,17 +1021,23 @@ namespace XOPlayable.UI
 
                 bool isDisabled = XORoguelikeRunManager.DisabledRelicThisMatch.HasValue
                     && XORoguelikeRunManager.DisabledRelicThisMatch.Value == relicType;
+                bool isUsedThisMatch = !isDisabled && XORoguelikeRunManager.IsRelicUsedThisMatch(relicType);
+                bool isDimmed = isDisabled || isUsedThisMatch;
                 Color rarityCol = relic.GetRarityColor();
 
                 GameObject cardObj = XOUIBuilder.CreateUIObject("RelicChip_" + relic.id, _relicIconsContainer);
                 RectTransform cRT = cardObj.GetComponent<RectTransform>();
+                _relicChipRTs[relicType] = cRT;
 
+                // Clean modern rounded collectible card (never squishes into an oval pill).
                 Image bg = cardObj.AddComponent<Image>();
-                bg.sprite = XOProceduralAssets.Button3DSprite;
+                bg.sprite = XOProceduralAssets.ModalSoftCardSprite;
                 bg.type = Image.Type.Sliced;
                 bg.color = isDisabled
-                    ? Color.Lerp(XOProceduralAssets.ColMuted, Color.white, 0.62f)
-                    : Color.Lerp(rarityCol, Color.white, 0.74f);
+                    ? Color.Lerp(XOProceduralAssets.ColCoral, Color.white, 0.86f)
+                    : (isUsedThisMatch
+                        ? XOUIColors.Slate100
+                        : Color.Lerp(rarityCol, Color.white, 0.86f));
 
                 Button btn = cardObj.AddComponent<Button>();
                 btn.targetGraphic = bg;
@@ -574,34 +1046,111 @@ namespace XOPlayable.UI
                 bool capturedDisabled = isDisabled;
                 btn.onClick.AddListener(() => _onRelicClicked?.Invoke(capturedRelic, capturedDisabled));
 
-                // Top rarity accent bar so tiers stand out cleanly at a glance.
-                GameObject accent = XOUIBuilder.CreateUIObject("RarityAccent", cRT);
-                RectTransform accRT = accent.GetComponent<RectTransform>();
-                accRT.anchorMin = new Vector2(0f, 1f);
-                accRT.anchorMax = new Vector2(1f, 1f);
-                accRT.pivot = new Vector2(0.5f, 1f);
-                accRT.offsetMin = new Vector2(8f, -7f);
-                accRT.offsetMax = new Vector2(-8f, -2f);
-                Image accImg = accent.AddComponent<Image>();
-                accImg.sprite = XOProceduralAssets.PillSprite;
-                accImg.type = Image.Type.Sliced;
-                accImg.color = isDisabled ? XOProceduralAssets.ColMuted : rarityCol;
-                accImg.raycastTarget = false;
+                // Top-left slot order / combo badge (#1, #1*, x2)
+                bool isOverclocked = slot == 0 && XORoguelikeRunManager.HasRelic(CaroRelicType.OverclockCoil);
+                bool isMirrored = XORoguelikeRunManager.IsMirroredByPrism(relicType);
+                string slotBadge = (!isDimmed && isMirrored) ? "x2" : ((!isDimmed && isOverclocked) ? "#1*" : $"#{slot + 1}");
+                Color slotPillBg = (!isDimmed && (isMirrored || isOverclocked)) ? XOUIColors.Violet600 : new Color(0.86f, 0.89f, 0.95f, 0.92f);
+                Color slotPillTxt = (!isDimmed && (isMirrored || isOverclocked)) ? Color.white : XOUIColors.Slate700;
+                CreateCornerMiniPill(cRT, "SlotBadge", slotBadge, slotPillBg, slotPillTxt, topLeft: true);
 
-                Image iconImg = XOUIBuilder.CreateIconImage(cRT, relic.GetIcon(), new Vector2(0.5f, 1f), new Vector2(0f, -29f), new Vector2(34f, 34f));
-                if (isDisabled) iconImg.color = new Color(1f, 1f, 1f, 0.45f);
+                // Top-right status / counter badge (OFF, USED, +3, 2/2, 3/4)
+                string statusBadge = GetBattleRelicStatusBadge(relic, isDisabled, isUsedThisMatch, out Color statusBg, out Color statusTxt);
+                if (!string.IsNullOrEmpty(statusBadge))
+                    CreateCornerMiniPill(cRT, "StatusBadge", statusBadge, statusBg, statusTxt, topLeft: false);
 
-                string chipLabel = isDisabled ? $"{relic.name} (OFF)" : relic.name;
-                Text nameTxt = XOUIBuilder.CreateText(cRT, _font, chipLabel, 13, FontStyle.Bold, TextAnchor.LowerCenter);
-                nameTxt.color = isDisabled ? XOProceduralAssets.ColMuted : XOProceduralAssets.ColInk;
+                // Centered vibrant circular Rarity Medallion cradling the Relic icon
+                GameObject medallion = XOUIBuilder.CreateUIObject("IconMedallion", cRT);
+                RectTransform mRT = medallion.GetComponent<RectTransform>();
+                mRT.SetAnchor(new Vector2(0.5f, 0.59f), new Vector2(0.5f, 0.59f));
+                mRT.anchoredPosition = Vector2.zero;
+                mRT.sizeDelta = new Vector2(56f, 56f);
+                Image mImg = medallion.AddComponent<Image>();
+                mImg.sprite = XOProceduralAssets.CircleSprite;
+                mImg.color = isDimmed
+                    ? XOUIColors.Slate200
+                    : Color.Lerp(rarityCol, Color.white, 0.24f);
+                mImg.raycastTarget = false;
+
+                Image iconImg = XOUIBuilder.CreateIconImage(mRT, relic.GetIcon(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(38f, 38f));
+                if (isDimmed) iconImg.color = new Color(1f, 1f, 1f, isDisabled ? 0.45f : 0.60f);
+
+                // Crisp, readable Relic Name in the dedicated bottom band
+                Text nameTxt = XOUIBuilder.CreateText(cRT, _font, relic.name, 20, FontStyle.Bold, TextAnchor.MiddleCenter);
+                nameTxt.color = isDimmed ? XOProceduralAssets.ColMuted : XOProceduralAssets.ColInk;
                 nameTxt.resizeTextForBestFit = true;
-                nameTxt.resizeTextMinSize = 9;
-                nameTxt.resizeTextMaxSize = 13;
+                nameTxt.resizeTextMinSize = 13;
+                nameTxt.resizeTextMaxSize = 20;
                 nameTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                 nameTxt.verticalOverflow = VerticalWrapMode.Truncate;
-                nameTxt.rectTransform.offsetMin = new Vector2(6f, 6f);
-                nameTxt.rectTransform.offsetMax = new Vector2(-6f, -46f);
+                nameTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
+                nameTxt.rectTransform.anchorMax = new Vector2(1f, 0.34f);
+                nameTxt.rectTransform.offsetMin = new Vector2(6f, 4f);
+                nameTxt.rectTransform.offsetMax = new Vector2(-6f, 0f);
             }
+        }
+
+        private void CreateCornerMiniPill(RectTransform parent, string name, string label, Color bgCol, Color txtCol, bool topLeft)
+        {
+            GameObject pill = XOUIBuilder.CreateUIObject(name, parent);
+            RectTransform pRT = pill.GetComponent<RectTransform>();
+            Vector2 corner = topLeft ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            pRT.SetAnchor(corner, corner);
+            pRT.anchoredPosition = topLeft ? new Vector2(6f, -6f) : new Vector2(-6f, -6f);
+            float w = Mathf.Clamp(22f + label.Length * 10f, 36f, 68f);
+            pRT.sizeDelta = new Vector2(w, 24f);
+
+            Image pBg = pill.AddComponent<Image>();
+            pBg.sprite = XOProceduralAssets.PillSprite;
+            pBg.type = Image.Type.Sliced;
+            pBg.color = bgCol;
+            pBg.raycastTarget = false;
+
+            Text pTxt = XOUIBuilder.CreateText(pRT, _font, label, 14, FontStyle.Bold, TextAnchor.MiddleCenter);
+            pTxt.color = txtCol;
+            pTxt.resizeTextForBestFit = true;
+            pTxt.resizeTextMinSize = 10;
+            pTxt.resizeTextMaxSize = 14;
+            pTxt.raycastTarget = false;
+        }
+
+        private string GetBattleRelicStatusBadge(CaroRelic relic, bool isDisabled, bool isUsedThisMatch, out Color bgCol, out Color txtCol)
+        {
+            bgCol = XOUIColors.Slate200;
+            txtCol = XOUIColors.Slate700;
+            if (isDisabled)
+            {
+                bgCol = XOProceduralAssets.ColCoral;
+                txtCol = Color.white;
+                return "OFF";
+            }
+            if (relic.type == CaroRelicType.ChronoPocket)
+            {
+                int rem = XORoguelikeRunManager.FreeUndosRemainingThisMatch;
+                int maxUndos = XORoguelikeRunManager.IsMirroredByPrism(CaroRelicType.ChronoPocket) ? 4 : 2;
+                bgCol = rem > 0 ? XOUIColors.Sky500 : XOUIColors.Slate600;
+                txtCol = Color.white;
+                return $"{rem}/{maxUndos}";
+            }
+            if (isUsedThisMatch)
+            {
+                bgCol = XOUIColors.Slate600;
+                txtCol = Color.white;
+                return "USED";
+            }
+            if (relic.type == CaroRelicType.EmberBrand)
+            {
+                bgCol = XOUIColors.Amber500;
+                txtCol = Color.white;
+                return $"+{XORoguelikeRunManager.EmberGrowth}";
+            }
+            if (relic.type == CaroRelicType.AlchemistStone)
+            {
+                bgCol = XOUIColors.Amber500;
+                txtCol = Color.white;
+                return $"{_engine.GetPlayerMadeMovesCount() % 4}/4";
+            }
+            return null;
         }
 
         public void ApplyTheme(XOThemePalette theme)
@@ -609,59 +1158,174 @@ namespace XOPlayable.UI
             if (BoardOuterFrameImg != null) BoardOuterFrameImg.color = theme.boardFrameColor.ToUnityColor();
             if (StatusBannerImg != null) StatusBannerImg.color = theme.panelSurfaceColor.ToUnityColor();
             if (StatusBannerText != null) StatusBannerText.color = theme.primaryTextColor.ToUnityColor();
-            if (_turnBannerImg != null) _turnBannerImg.color = theme.panelSurfaceColor.ToUnityColor();
-            if (_turnRuleText != null) _turnRuleText.color = theme.primaryTextColor.ToUnityColor();
-            if (_playerXLabelText != null) _playerXLabelText.color = theme.primaryTextColor.ToUnityColor();
-            if (_playerOLabelText != null) _playerOLabelText.color = theme.primaryTextColor.ToUnityColor();
-            if (_playerXScoreText != null) _playerXScoreText.color = theme.xColor.ToUnityColor();
-            if (_playerOScoreText != null) _playerOScoreText.color = theme.oColor.ToUnityColor();
+            // Player X and Player O cards always use white/light-pastel backgrounds, so keep dark ink text for contrast.
+            if (_playerXLabelText != null) _playerXLabelText.color = XOProceduralAssets.ColInk;
+            if (_playerOLabelText != null) _playerOLabelText.color = XOProceduralAssets.ColInk;
+            CellPiece leftPiece = _store.GetLeftCardPiece(_lastMode);
+            CellPiece rightPiece = _store.GetRightCardPiece(_lastMode);
+            if (_playerXScoreText != null) _playerXScoreText.color = (leftPiece == CellPiece.X ? theme.xColor : theme.oColor).ToUnityColor();
+            if (_playerOScoreText != null) _playerOScoreText.color = (rightPiece == CellPiece.X ? theme.xColor : theme.oColor).ToUnityColor();
         }
 
-        /// <summary>Scales the nominal battle frame to the viewport and places the HUD, board, banners and skill buttons.</summary>
+        /// <summary>Scales the nominal battle frame to the viewport and places the minimalist big-scale HUD, board, and 3-button dock.</summary>
         public void ApplyResponsiveLayout(float refW, float refH, bool isLandscape, int boardSize, float safeLeft = 0f, float safeRight = 0f, float safeTop = 0f, float safeBottom = 0f)
         {
             if (RootObj == null || _frameRT == null) return;
 
-            _frameSize = isLandscape ? new Vector2(1920f, 1080f) : new Vector2(1080f, 1920f);
-            _frameRT.sizeDelta = _frameSize;
-            // Fit the frame inside the safe area (notches / browser bars) and centre it there.
-            float availW = Mathf.Max(320f, refW - safeLeft - safeRight);
-            float availH = Mathf.Max(320f, refH - safeTop - safeBottom);
-            float k = Mathf.Min(1f, Mathf.Min(availW / _frameSize.x, availH / _frameSize.y));
-            _frameRT.localScale = new Vector3(k, k, 1f);
-            _frameRT.anchoredPosition = new Vector2((safeLeft - safeRight) * 0.5f, (safeBottom - safeTop) * 0.5f);
+            bool hasRelics = _relicBarObj != null && _relicBarObj.activeSelf;
 
             if (!isLandscape)
             {
-                Place(_backBtnRT, 30f, 148f, 76f, 76f);
-                Place(_playerXRT, 122f, 138f, 400f, 104f);
-                Place(_playerORT, 536f, 138f, 400f, 104f);
-                Place(_rulesChipRT, 950f, 148f, 100f, 76f);
-                Place(_turnBannerRT, 60f, 252f, 960f, 58f);
-                Place(_relicBarRT, 60f, 320f, 960f, 88f);
-                Place(BoardOuterFrameRT, 80f, 420f, 920f, 920f);
-                Place(_statusBannerRT, 60f, 1364f, 960f, 56f);
-                const float tile = 144f, gap = 18f;
-                float startX = (1080f - (6f * tile + 5f * gap)) * 0.5f;
-                for (int i = 0; i < _skillCount; i++) Place(_skillRTs[i], startX + (tile + gap) * i, 1560f, tile, tile);
+                // Full-viewport mobile-first portrait Battle layout:
+                // - Giant edge-to-edge 1056x1056 board occupies ~45% of modern phone screen height (2341px -> 45.1%!)
+                // - Big readable top controls, Player X/O scorecards, Turn Banner, and chunky bottom 3-button thumb dock!
+                const float headerReserve = 118f;
+                float availW = Mathf.Max(320f, refW - safeLeft - safeRight);
+                float availH = Mathf.Max(320f, refH - safeTop - safeBottom - headerReserve);
+
+                float portraitH = Mathf.Clamp(availH, 1620f, 2180f);
+                _frameSize = new Vector2(1080f, portraitH);
+                _frameRT.sizeDelta = _frameSize;
+
+                float k = Mathf.Min(1.0f, Mathf.Min(availW / _frameSize.x, availH / _frameSize.y));
+                _frameRT.localScale = new Vector3(k, k, 1f);
+
+                float extraOuterH = Mathf.Max(0f, availH - portraitH * k);
+                float topGap = Mathf.Min(extraOuterH * 0.35f, 44f);
+                float centerY = refH * 0.5f - (safeTop + headerReserve + topGap) - (portraitH * k * 0.5f);
+                _frameRT.anchoredPosition = new Vector2((safeLeft - safeRight) * 0.5f, centerY);
+
+                float tallT = Mathf.Clamp01((portraitH - 1620f) / 520f);
+                float row1H = Mathf.Lerp(76f, 92f, tallT);
+                float scoreH = Mathf.Lerp(96f, 118f, tallT);
+                float bannerH = Mathf.Lerp(74f, 90f, tallT);
+                float hudGap = Mathf.Lerp(10f, 18f, tallT);
+
+                // Row 1: Big crisp match controls (Home, Basic Settings / Tower Relics, Reset).
+                float y = Mathf.Lerp(6f, 16f, tallT);
+                bool isTowerAny = _lastMode == GameMode.TowerClimb || _lastMode == GameMode.Tower2;
+                bool showBasicSettings = !isTowerAny;
+                if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
+                if (_settingsBtnObj != null) _settingsBtnObj.SetActive(showBasicSettings);
+                if (showBasicSettings)
+                {
+                    Place(_backBtnRT, 14f, y, 96f, row1H);
+                    Place(_settingsBtnRT, 126f, y, 462f, row1H);
+                    Place(_resetBtnRT, 604f, y, 462f, row1H);
+                }
+                else
+                {
+                    Place(_backBtnRT, 14f, y, 92f, row1H);
+                    Place(_rulesChipRT, 120f, y, 736f, row1H);
+                    Place(_resetBtnRT, 870f, y, 196f, row1H);
+                }
+                y += row1H + hudGap;
+
+                // Row 2: BIG side-by-side Player X / O Scorecards.
+                Place(_playerXRT, 14f, y, 518f, scoreH);
+                Place(_playerORT, 548f, y, 518f, scoreH);
+                y += scoreH + hudGap;
+
+                // Row 3: Unified Turn & Status Banner with embedded timer.
+                Place(_turnBannerRT, 14f, y, 1052f, bannerH);
+                y += bannerH + Mathf.Lerp(12f, 24f, tallT);
+
+                // Bottom thumb dock: 2 clean 50/50 tiles (Hint, Undo) in Basic Mode; 3 tiles (+ Powers) in Tower 1.0 / 2.0.
+                bool showPowers = isTowerAny;
+                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+                int dockCount = showPowers ? 3 : 2;
+                const float gap = 18f;
+                float dockH = Mathf.Lerp(178f, 218f, tallT);
+                float dockY = portraitH - dockH - Mathf.Lerp(18f, 36f, tallT);
+                float tileW = (1052f - (dockCount - 1) * gap) / dockCount;
+                for (int i = 0; i < dockCount; i++)
+                {
+                    Place(_primaryDockRTs[i], 14f + (tileW + gap) * i, dockY, tileW, dockH);
+                }
+
+                // GIANT edge-to-edge board centered cleanly between HUD/Relic Deck and thumb dock
+                float relicBarH = Mathf.Lerp(134f, 152f, tallT);
+                float relicH = hasRelics ? relicBarH : 0f;
+                Place(_relicBarRT, 14f, y, 1052f, relicBarH);
+                float boardZoneTop = y + (hasRelics ? relicH + 12f : 0f);
+                float boardZoneBottom = dockY - Mathf.Lerp(24f, 60f, tallT);
+                float maxBoardSpan = Mathf.Min(1056f, Mathf.Max(680f, boardZoneBottom - boardZoneTop));
+                float boardSizePx = hasRelics ? Mathf.Min(1016f, maxBoardSpan) : maxBoardSpan;
+                float boardY = boardZoneTop + Mathf.Max(0f, (boardZoneBottom - boardZoneTop - boardSizePx) * 0.45f);
+                Place(BoardOuterFrameRT, (1080f - boardSizePx) * 0.5f, boardY, boardSizePx, boardSizePx);
+
+                // Floating 3D Powers drawer pops right above the dock under the player's thumb.
+                Place(_powersDrawerRT, 14f, dockY - 216f, 1052f, 198f);
             }
             else
             {
-                const float x0 = 1100f, w = 700f;
-                Place(BoardOuterFrameRT, 120f, 130f, 880f, 880f);
-                Place(_backBtnRT, x0, 132f, 76f, 72f);
-                Place(_rulesChipRT, x0 + w - 100f, 132f, 100f, 72f);
-                Place(_playerXRT, x0, 216f, w, 92f);
-                Place(_playerORT, x0, 320f, w, 92f);
-                Place(_turnBannerRT, x0, 424f, w, 58f);
-                Place(_statusBannerRT, x0, 492f, w, 48f);
-                Place(_relicBarRT, x0, 552f, w, 96f);
-                float cellW = (w - 48f) / 3f;
-                for (int i = 0; i < _skillCount; i++)
-                    Place(_skillRTs[i], x0 + (cellW + 24f) * (i % 3), 666f + 178f * (i / 3), cellW, 158f);
+                _frameSize = new Vector2(1920f, 1080f);
+                _frameRT.sizeDelta = _frameSize;
+                float availW = Mathf.Max(320f, refW - safeLeft - safeRight);
+                float availH = Mathf.Max(320f, refH - safeTop - safeBottom);
+                float k = Mathf.Min(1f, Mathf.Min(availW / _frameSize.x, availH / _frameSize.y));
+                _frameRT.localScale = new Vector3(k, k, 1f);
+                _frameRT.anchoredPosition = new Vector2((safeLeft - safeRight) * 0.5f, (safeBottom - safeTop) * 0.5f);
+
+                Place(BoardOuterFrameRT, 90f, 122f, 900f, 900f);
+
+                const float x0 = 1040f, w = 790f;
+                bool isTowerAny = _lastMode == GameMode.TowerClimb || _lastMode == GameMode.Tower2;
+                bool showBasicSettings = !isTowerAny;
+                if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
+                if (_settingsBtnObj != null) _settingsBtnObj.SetActive(showBasicSettings);
+                if (showBasicSettings)
+                {
+                    Place(_backBtnRT, x0, 122f, 88f, 78f);
+                    Place(_settingsBtnRT, x0 + 104f, 122f, 335f, 78f);
+                    Place(_resetBtnRT, x0 + 455f, 122f, 335f, 78f);
+                }
+                else
+                {
+                    Place(_backBtnRT, x0, 122f, 86f, 78f);
+                    Place(_rulesChipRT, x0 + 100f, 122f, w - 298f, 78f);
+                    Place(_resetBtnRT, x0 + w - 184f, 122f, 184f, 78f);
+                }
+
+                float cardW = (w - 20f) * 0.5f;
+                Place(_playerXRT, x0, 214f, cardW, 100f);
+                Place(_playerORT, x0 + cardW + 20f, 214f, cardW, 100f);
+
+                Place(_turnBannerRT, x0, 328f, w, 78f);
+                // Spacious collectible Relic Deck (4 crisp cards, zero squishing!)
+                Place(_relicBarRT, x0, 422f, w, 166f);
+
+                bool showPowers = isTowerAny;
+                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+                int dockCount = showPowers ? 3 : 2;
+                float dockY = hasRelics ? 606f : 444f;
+                const float gap = 20f, dockH = 184f;
+                float tileW = (w - (dockCount - 1) * gap) / dockCount;
+                for (int i = 0; i < dockCount; i++)
+                {
+                    Place(_primaryDockRTs[i], x0 + (tileW + gap) * i, dockY, tileW, dockH);
+                }
+
+                // On Desktop, Powers drawer opens cleanly below the 3 primary tiles without covering HUD.
+                Place(_powersDrawerRT, x0, dockY + dockH + 18f, w, 180f);
             }
 
             ResizeBoardGridCells(boardSize);
+        }
+
+        private static string FormatBattleModeChip(GameMode mode, XOVariantRule variant, int boardSize)
+        {
+            if (mode == GameMode.PuzzleStage) return $"Puzzle #{XOProgressionSystem.CurrentPuzzleStage} · Modes";
+            string vLabel = variant switch
+            {
+                XOVariantRule.Infinite3x3    => "Infinite 3×3",
+                XOVariantRule.GravityDrop    => "Gravity 8×8",
+                XOVariantRule.StrictCaro     => $"Strict {boardSize}×{boardSize}",
+                XOVariantRule.ChaosMinefield => $"Chaos {boardSize}×{boardSize}",
+                XOVariantRule.GobbletStack   => "Gobblet 4×4",
+                _                            => $"Classic {boardSize}×{boardSize}"
+            };
+            return $"Mode · {vLabel}";
         }
 
         /// <summary>Positions a centre-anchored rect inside the frame from top-left pixel coordinates (x, y, width, height).</summary>

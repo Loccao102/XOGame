@@ -2,9 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using XOPlayable.Ads;
 using XOPlayable.Core;
@@ -115,8 +117,8 @@ namespace XOPlayable.EditorTools
             // -------------------------------------------------------------
             // SECTION 2: THEMES & SKINS DATABASE INTEGRITY
             // -------------------------------------------------------------
-            res.Record("Theme Database: 4 Board Palettes", XOThemeDatabase.Themes.Length == 4, "4 complete color themes available");
-            res.Record("Piece Skin Database: 5 Piece Skin Sets", XOThemeDatabase.PieceSkins.Length == 5, "5 piece skin sets available");
+            res.Record("Theme Database: 10 Board Palettes", XOThemeDatabase.Themes.Length == 10, "10 complete color themes available (Classic + Seasonal)");
+            res.Record("Piece Skin Database: 10 Piece Skin Sets", XOThemeDatabase.PieceSkins.Length == 10, "10 piece skin sets available (Classic + Seasonal)");
 
             // -------------------------------------------------------------
             // SECTION 3: 7 XO GAME VARIANTS SIMULATION & RULES
@@ -357,11 +359,11 @@ namespace XOPlayable.EditorTools
 
             var sbReport = new StringBuilder();
             sbReport.AppendLine("==========================================================================");
-            sbReport.AppendLine($"CARO X-O PRO — COMPREHENSIVE PLAYABLE AUDIT & QA REPORT");
+            sbReport.AppendLine($"CARO X-O PRO - COMPREHENSIVE PLAYABLE AUDIT & QA REPORT");
             sbReport.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Duration: {elapsed.TotalSeconds:F2}s");
             sbReport.AppendLine("==========================================================================");
             sbReport.AppendLine($"OVERALL SCORE: {totalScore} / 100");
-            sbReport.AppendLine($"PLAYABLE READINESS: {(totalScore >= 90 ? "EXCELLENT — 100% READY FOR STORE/YOUTUBE PLAYABLE" : "NEEDS ADJUSTMENT")}");
+            sbReport.AppendLine($"PLAYABLE READINESS: {(totalScore >= 90 ? "EXCELLENT - 100% READY FOR STORE/YOUTUBE PLAYABLE" : "NEEDS ADJUSTMENT")}");
             sbReport.AppendLine("--------------------------------------------------------------------------");
             sbReport.AppendLine("CATEGORY BREAKDOWN:");
             sbReport.AppendLine($"  1. Core Gameplay & 7 XO Variants:        {scoreGameplay} / 20 pts");
@@ -395,6 +397,610 @@ namespace XOPlayable.EditorTools
                     $"Full report saved to:\nTestResults/playable_qa_report.txt",
                     "OK");
             }
+        }
+
+        [MenuItem("XO Playable/10. Audit All UI Layouts (CI)", false, 72)]
+        public static void AuditAllUILayoutsCI()
+        {
+            XOUIIconImporter.EnsureAllXOUIIconsImportedAsSprites();
+
+            var resolutions = new Vector2Int[]
+            {
+                new Vector2Int(1080, 1920),
+                new Vector2Int(1080, 2340),
+                new Vector2Int(1920, 1080),
+                new Vector2Int(1280, 720)
+            };
+
+            var violations = new List<string>();
+            var viewLogs = new List<string>();
+            int viewsTested = 0;
+
+            XOGameController prevInstance = XOGameController.Instance;
+            Camera prevMainCam = Camera.main;
+            EventSystem prevEventSystem = UnityEngine.Object.FindFirstObjectByType<EventSystem>();
+
+            // Snapshot progression/roguelike state so the audit leaves persistent storage clean.
+            bool savedTower2Mode = XORoguelikeRunManager.IsTower2Mode;
+            bool savedRunActive = XORoguelikeRunManager.DefaultRun.IsRunActive;
+            int savedFloor = XORoguelikeRunManager.DefaultRun.CurrentFloor;
+            int savedLives = XORoguelikeRunManager.DefaultRun.Lives;
+            var savedRelics = new List<CaroRelicType>(XORoguelikeRunManager.DefaultRun.EquippedRelics);
+            int savedPuzzleStage = XOProgressionSystem.CurrentPuzzleStage;
+
+            GameObject host = null;
+            Transform canvasTransform = null;
+
+            try
+            {
+                // Temporarily clear static Instance so our clean audit host builds its own isolated hierarchy.
+                SetStaticProperty(typeof(XOGameController), "Instance", null);
+
+                host = new GameObject("UIAuditHost");
+                XOGameController ctrl = host.AddComponent<XOGameController>();
+                ctrl.enableAmbientBgm = false;
+                ctrl.enableHaptics = false;
+
+                MethodInfo awakeMethod = typeof(XOGameController).GetMethod("Awake", BindingFlags.NonPublic | BindingFlags.Instance);
+                awakeMethod?.Invoke(ctrl, null);
+
+                canvasTransform = GetPrivateField<Transform>(ctrl, "_canvasTransform");
+                XOResponsiveLayoutService layout = GetPrivateField<XOResponsiveLayoutService>(ctrl, "_layout");
+                XOModeSelectModal modeModal = GetPrivateField<XOModeSelectModal>(ctrl, "_modeModal");
+                XOSettingsModal settingsModal = GetPrivateField<XOSettingsModal>(ctrl, "_settingsModal");
+                XORelicLibraryModal relicLibraryModal = GetPrivateField<XORelicLibraryModal>(ctrl, "_relicLibraryModal");
+                XOTowerModal towerModal = GetPrivateField<XOTowerModal>(ctrl, "_towerModal");
+                XOCaravanModal caravanModal = GetPrivateField<XOCaravanModal>(ctrl, "_caravanModal");
+                XORelicInfoPopup relicInfoPopup = GetPrivateField<XORelicInfoPopup>(ctrl, "_relicInfoPopup");
+                XOThemeShopModal themeShopModal = GetPrivateField<XOThemeShopModal>(ctrl, "_themeShopModal");
+                XOLeaderboardModal leaderboardModal = GetPrivateField<XOLeaderboardModal>(ctrl, "_leaderboardModal");
+                XOLuckyWheelModal luckyWheelModal = GetPrivateField<XOLuckyWheelModal>(ctrl, "_luckyWheelModal");
+                XOGuideModal guideModal = GetPrivateField<XOGuideModal>(ctrl, "_guideModal");
+                XOResultModalsPresenter resultModals = GetPrivateField<XOResultModalsPresenter>(ctrl, "_resultModals");
+
+                if (canvasTransform == null || layout == null)
+                {
+                    violations.Add("[UI_VIOLATION] Audit bootstrap failed: _canvasTransform or _layout was null.");
+                }
+                else
+                {
+                    Canvas rootCanvas = canvasTransform.GetComponent<Canvas>();
+                    RectTransform canvasRT = canvasTransform.GetComponent<RectTransform>();
+                    if (rootCanvas != null)
+                    {
+                        // WorldSpace lets us deterministically drive exact reference dimensions in EditMode batchmode.
+                        rootCanvas.renderMode = RenderMode.WorldSpace;
+                    }
+
+                    // Disable transient enable-pop animation scripts so EditMode measurements inspect steady-state geometry.
+                    foreach (XOModalTracker tracker in canvasTransform.GetComponentsInChildren<XOModalTracker>(true))
+                    {
+                        tracker.enabled = false;
+                    }
+                    foreach (XOPopOnEnable pop in canvasTransform.GetComponentsInChildren<XOPopOnEnable>(true))
+                    {
+                        pop.enabled = false;
+                        pop.transform.localScale = Vector3.one;
+                    }
+
+                    GameObject[] allModalRoots =
+                    {
+                        modeModal?.RootObj,
+                        settingsModal?.RootObj,
+                        relicLibraryModal?.RootObj,
+                        towerModal?.RootObj,
+                        caravanModal?.RootObj,
+                        relicInfoPopup?.RootObj,
+                        themeShopModal?.RootObj,
+                        leaderboardModal?.RootObj,
+                        luckyWheelModal?.RootObj,
+                        guideModal?.RootObj,
+                        resultModals?.ReviveModalRoot,
+                        resultModals?.ResultModalRoot
+                    };
+
+                    void CloseAllModals()
+                    {
+                        for (int i = 0; i < allModalRoots.Length; i++)
+                        {
+                            if (allModalRoots[i] != null && allModalRoots[i].activeSelf)
+                                allModalRoots[i].SetActive(false);
+                        }
+                    }
+
+                    void SetupTower4Relics()
+                    {
+                        XORoguelikeRunManager.IsTower2Mode = false;
+                        XORoguelikeRunManager.DefaultRun.StartNewRun(12345);
+                        XORoguelikeRunManager.DefaultRun.EquippedRelics.Clear();
+                        XORoguelikeRunManager.DefaultRun.EquipRelic(CaroRelicType.ChronoPocket);
+                        XORoguelikeRunManager.DefaultRun.EquipRelic(CaroRelicType.MirrorPrism);
+                        XORoguelikeRunManager.DefaultRun.EquipRelic(CaroRelicType.EmberBrand);
+                        XORoguelikeRunManager.DefaultRun.EquipRelic(CaroRelicType.AlchemistStone);
+                    }
+
+                    var views = new List<(string name, Action setup, RectTransform activeModalCard)>
+                    {
+                        ("Lobby", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                        }, null),
+                        ("Battle_Basic_15x15", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.currentGameMode = GameMode.VsAI;
+                            ctrl.currentVariant = XOVariantRule.ClassicCaro;
+                            ctrl.currentBoardSize = 15;
+                            ctrl.winLength = 5;
+                            ctrl.SetScreenState(ScreenState.Battle);
+                            ctrl.StartNewMatch(15);
+                        }, null),
+                        ("Battle_Tower_4Relics", () =>
+                        {
+                            CloseAllModals();
+                            SetupTower4Relics();
+                            ctrl.StartTowerMatch(1);
+                            ctrl.RefreshBattleRelicBarUI();
+                        }, null),
+                        ("SettingsModal", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            ctrl.OpenSettingsModal();
+                        }, settingsModal?.CardRT),
+                        ("ModeSelectModal_Modes", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            modeModal?.Open(GameMode.VsAI, XOVariantRule.ClassicCaro, 15, AIDifficulty.Normal);
+                        }, modeModal?.CardRT),
+                        ("ModeSelectModal_Puzzles", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            modeModal?.Open(GameMode.PuzzleStage, XOVariantRule.ClassicCaro, 15, AIDifficulty.Normal);
+                        }, modeModal?.CardRT),
+                        ("TowerModal", () =>
+                        {
+                            CloseAllModals();
+                            SetupTower4Relics();
+                            ctrl.ReturnToLobby();
+                            ctrl.OpenTowerModal();
+                        }, towerModal?.CardRT),
+                        ("CaravanModal", () =>
+                        {
+                            CloseAllModals();
+                            SetupTower4Relics();
+                            ctrl.ReturnToLobby();
+                            caravanModal?.OpenAfterFloor();
+                        }, caravanModal?.CardRT),
+                        ("RelicLibraryModal", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            ctrl.OpenRelicLibraryModal();
+                        }, relicLibraryModal?.CardRT),
+                        ("RelicInfoPopup", () =>
+                        {
+                            CloseAllModals();
+                            SetupTower4Relics();
+                            ctrl.ReturnToLobby();
+                            CaroRelic sampleRelic = XORoguelikeRunManager.GetRelicData(CaroRelicType.ChronoPocket);
+                            relicInfoPopup?.Show(sampleRelic, "Active · Free Undos remaining this floor: 4/4", XOUIColors.Emerald600, 12, () => { });
+                        }, relicInfoPopup?.CardRT),
+                        ("ThemeShopModal_Tab0", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            themeShopModal?.Open();
+                            InvokePrivateMethod(themeShopModal, "SwitchTab", 0, false);
+                        }, themeShopModal?.CardRT),
+                        ("ThemeShopModal_Tab1", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            themeShopModal?.Open();
+                            InvokePrivateMethod(themeShopModal, "SwitchTab", 1, false);
+                        }, themeShopModal?.CardRT),
+                        ("ThemeShopModal_Tab2", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            themeShopModal?.Open();
+                            InvokePrivateMethod(themeShopModal, "SwitchTab", 2, false);
+                        }, themeShopModal?.CardRT),
+                        ("LeaderboardModal_Tab0", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            leaderboardModal?.Open(GameMode.VsAI);
+                            InvokePrivateMethod(leaderboardModal, "SwitchTab", 0, GameMode.VsAI, false);
+                        }, leaderboardModal?.CardRT),
+                        ("LeaderboardModal_Tab1", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            leaderboardModal?.Open(GameMode.VsAI);
+                            InvokePrivateMethod(leaderboardModal, "SwitchTab", 1, GameMode.VsAI, false);
+                        }, leaderboardModal?.CardRT),
+                        ("LuckyWheelModal", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            luckyWheelModal?.Open();
+                        }, luckyWheelModal?.CardRT),
+                        ("GuideModal_Tab0", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            guideModal?.Open(0);
+                        }, guideModal?.CardRT),
+                        ("GuideModal_Tab1", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            guideModal?.Open(1);
+                        }, guideModal?.CardRT),
+                        ("GuideModal_Tab2", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.ReturnToLobby();
+                            guideModal?.Open(2);
+                        }, guideModal?.CardRT),
+                        ("ReviveModal", () =>
+                        {
+                            CloseAllModals();
+                            resultModals?.ShowRevivePrompt("Second Chance!", "Watch a short ad to undo the opponent's winning move and continue.", "Revive (Watch Ad)");
+                        }, resultModals?.ReviveCardRT),
+                        ("ResultModal_Victory", () =>
+                        {
+                            CloseAllModals();
+                            SetupTower4Relics();
+                            ctrl.StartTowerMatch(1);
+                            resultModals?.ShowMatchResult(MatchState.XWon, GameMode.TowerClimb, 15, null, "Floor 1 Cleared!", true, null);
+                        }, resultModals?.ResultCardRT),
+                        ("ResultModal_Defeat", () =>
+                        {
+                            CloseAllModals();
+                            ctrl.currentGameMode = GameMode.VsAI;
+                            ctrl.currentBoardSize = 15;
+                            ctrl.SetScreenState(ScreenState.Battle);
+                            resultModals?.ShowMatchResult(MatchState.OWon, GameMode.VsAI, 15, null, "Keep climbing!", false, null);
+                        }, resultModals?.ResultCardRT)
+                    };
+
+                    for (int r = 0; r < resolutions.Length; r++)
+                    {
+                        Vector2Int res = resolutions[r];
+                        ctrl.DebugScreenSizeOverride = res;
+
+                        for (int v = 0; v < views.Count; v++)
+                        {
+                            var view = views[v];
+                            int beforeCount = violations.Count;
+
+                            view.setup();
+
+                            // Force responsive layout for this resolution and align WorldSpace canvas to exact reference rect.
+                            layout.UpdateLayout(ctrl.CurrentScreen, res, ctrl.currentBoardSize, force: true);
+                            float refW = GetPrivateField<float>(layout, "_cachedRefW");
+                            float refH = GetPrivateField<float>(layout, "_cachedRefH");
+                            if (refW < 10f) refW = res.x;
+                            if (refH < 10f) refH = res.y;
+
+                            canvasRT.anchorMin = new Vector2(0.5f, 0.5f);
+                            canvasRT.anchorMax = new Vector2(0.5f, 0.5f);
+                            canvasRT.pivot = new Vector2(0.5f, 0.5f);
+                            canvasRT.anchoredPosition = Vector2.zero;
+                            canvasRT.localScale = Vector3.one;
+                            canvasRT.sizeDelta = new Vector2(refW, refH);
+
+                            // Reset any newly created XOPopOnEnable scales to 1 and force full layout rebuild.
+                            foreach (XOPopOnEnable pop in canvasTransform.GetComponentsInChildren<XOPopOnEnable>(true))
+                            {
+                                pop.enabled = false;
+                                pop.transform.localScale = Vector3.one;
+                            }
+
+                            Canvas.ForceUpdateCanvases();
+                            RebuildLayoutRecursive(canvasRT);
+                            Canvas.ForceUpdateCanvases();
+
+                            string tag = $"{view.name}@{res.x}x{res.y}";
+                            AuditActiveHierarchy(tag, canvasRT, view.activeModalCard, violations);
+
+                            viewsTested++;
+                            int delta = violations.Count - beforeCount;
+                            viewLogs.Add($"[{(delta == 0 ? "PASS" : "WARN")}] {tag} (ref {refW:F0}x{refH:F0}) - {delta} violation(s)");
+                        }
+                    }
+
+                    CloseAllModals();
+                }
+            }
+            catch (Exception ex)
+            {
+                violations.Add($"[UI_VIOLATION] Unhandled exception during UI layout audit: {ex}");
+            }
+            finally
+            {
+                // Clean up temporary objects created for the audit.
+                if (canvasTransform != null) UnityEngine.Object.DestroyImmediate(canvasTransform.gameObject);
+                if (host != null) UnityEngine.Object.DestroyImmediate(host);
+
+                Camera curCam = Camera.main;
+                if (prevMainCam == null && curCam != null && curCam.gameObject.name == "MainCamera")
+                    UnityEngine.Object.DestroyImmediate(curCam.gameObject);
+
+                EventSystem curEs = UnityEngine.Object.FindFirstObjectByType<EventSystem>();
+                if (prevEventSystem == null && curEs != null && curEs.gameObject.name == "EventSystem")
+                    UnityEngine.Object.DestroyImmediate(curEs.gameObject);
+
+                SetStaticProperty(typeof(XOGameController), "Instance", prevInstance);
+
+                // Restore persistent progression/roguelike state.
+                XORoguelikeRunManager.IsTower2Mode = savedTower2Mode;
+                XORoguelikeRunManager.DefaultRun.IsRunActive = savedRunActive;
+                XORoguelikeRunManager.DefaultRun.CurrentFloor = savedFloor;
+                XORoguelikeRunManager.DefaultRun.Lives = savedLives;
+                XORoguelikeRunManager.DefaultRun.EquippedRelics.Clear();
+                for (int i = 0; i < savedRelics.Count; i++)
+                    XORoguelikeRunManager.DefaultRun.EquipRelic(savedRelics[i]);
+                XOProgressionSystem.CurrentPuzzleStage = savedPuzzleStage;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("==========================================================================");
+            sb.AppendLine("XO MULTI-RESOLUTION UI LAYOUT GEOMETRY AUDIT REPORT");
+            sb.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine($"UI_LAYOUT_AUDIT_SUMMARY: VIEWS_TESTED={viewsTested} VIOLATIONS={violations.Count}");
+            sb.AppendLine("==========================================================================");
+            for (int i = 0; i < viewLogs.Count; i++)
+                sb.AppendLine(viewLogs[i]);
+            if (violations.Count > 0)
+            {
+                sb.AppendLine("--------------------------------------------------------------------------");
+                sb.AppendLine("VIOLATIONS:");
+                for (int i = 0; i < violations.Count; i++)
+                    sb.AppendLine(violations[i]);
+            }
+            sb.AppendLine("==========================================================================");
+
+            string report = sb.ToString();
+            string dir = "TestResults";
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "ui_layout_audit.txt"), report);
+
+            for (int i = 0; i < violations.Count; i++)
+            {
+                Debug.LogWarning(violations[i]);
+            }
+            Debug.Log($"UI_LAYOUT_AUDIT_SUMMARY: VIEWS_TESTED={viewsTested} VIOLATIONS={violations.Count}");
+        }
+
+        private static void RebuildLayoutRecursive(RectTransform root)
+        {
+            if (root == null || !root.gameObject.activeInHierarchy) return;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                if (root.GetChild(i) is RectTransform childRT && childRT.gameObject.activeSelf)
+                {
+                    RebuildLayoutRecursive(childRT);
+                }
+            }
+            if (root.GetComponent<LayoutGroup>() != null || root.GetComponent<ContentSizeFitter>() != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+            }
+        }
+
+        private static void AuditActiveHierarchy(string viewTag, RectTransform canvasRT, RectTransform activeModalCard, List<string> violations)
+        {
+            Rect canvasBounds = GetWorldRect(canvasRT);
+
+            // 1. Validate active visible RectTransforms have non-degenerate width & height (> 0.5px).
+            Graphic[] graphics = canvasRT.GetComponentsInChildren<Graphic>(includeInactive: false);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                Graphic g = graphics[i];
+                if (g == null || !g.enabled || g.color.a <= 0.005f) continue;
+                if (g is Text txt && string.IsNullOrEmpty(txt.text)) continue;
+                if (IsHiddenByCanvasGroup(g.transform)) continue;
+
+                RectTransform rt = g.rectTransform;
+                Rect r = GetWorldRect(rt);
+                if (r.width <= 0.5f || r.height <= 0.5f)
+                {
+                    violations.Add($"[UI_VIOLATION] [{viewTag}] Degenerate rect ({r.width:F1}x{r.height:F1}) on {GetHierarchyPath(rt, canvasRT)}");
+                }
+            }
+
+            // 2. If a modal is open, verify CardRT fits inside root Canvas (tolerance 6px) and its Text/Button children fit inside CardRT (tolerance 4px).
+            if (activeModalCard != null && activeModalCard.gameObject.activeInHierarchy)
+            {
+                Rect cardBounds = GetWorldRect(activeModalCard);
+                const float canvasTol = 6f;
+                if (cardBounds.xMin < canvasBounds.xMin - canvasTol ||
+                    cardBounds.xMax > canvasBounds.xMax + canvasTol ||
+                    cardBounds.yMin < canvasBounds.yMin - canvasTol ||
+                    cardBounds.yMax > canvasBounds.yMax + canvasTol)
+                {
+                    violations.Add($"[UI_VIOLATION] [{viewTag}] Modal CardRT overflows Canvas: card={FormatRect(cardBounds)} canvas={FormatRect(canvasBounds)}");
+                }
+
+                const float cardTol = 4f;
+                RectTransform[] modalChildren = activeModalCard.GetComponentsInChildren<RectTransform>(includeInactive: false);
+                for (int i = 0; i < modalChildren.Length; i++)
+                {
+                    RectTransform child = modalChildren[i];
+                    if (child == null || child == activeModalCard) continue;
+
+                    Text childText = child.GetComponent<Text>();
+                    Button childBtn = child.GetComponent<Button>();
+                    if (childText == null && childBtn == null) continue;
+                    if (childText != null && (!childText.enabled || childText.color.a <= 0.005f || string.IsNullOrEmpty(childText.text))) continue;
+                    if (IsHiddenByCanvasGroup(child)) continue;
+                    if (IsExcludedFromModalBounds(child, activeModalCard)) continue;
+
+                    // Skip items clipped inside a RectMask2D / Mask scroll viewport for vertical scrolling, but still check horizontal overflow.
+                    RectTransform maskViewport = FindEnclosingMaskViewport(child, activeModalCard);
+                    Rect childBounds = GetWorldRect(child);
+                    if (maskViewport != null)
+                    {
+                        Rect vpBounds = GetWorldRect(maskViewport);
+                        if (childBounds.xMin < vpBounds.xMin - cardTol || childBounds.xMax > vpBounds.xMax + cardTol)
+                        {
+                            violations.Add($"[UI_VIOLATION] [{viewTag}] Scroll item overflows viewport horizontally: {GetHierarchyPath(child, activeModalCard)} rect={FormatRect(childBounds)} vp={FormatRect(vpBounds)}");
+                        }
+                        continue;
+                    }
+
+                    if (childBounds.xMin < cardBounds.xMin - cardTol ||
+                        childBounds.xMax > cardBounds.xMax + cardTol ||
+                        childBounds.yMin < cardBounds.yMin - cardTol ||
+                        childBounds.yMax > cardBounds.yMax + cardTol)
+                    {
+                        violations.Add($"[UI_VIOLATION] [{viewTag}] Modal child overflows CardRT: {GetHierarchyPath(child, activeModalCard)} rect={FormatRect(childBounds)} card={FormatRect(cardBounds)}");
+                    }
+                }
+            }
+
+            // 3. Check sibling Text overlap (> 3px in BOTH X and Y) under the same parent card/row.
+            Transform auditRoot = (activeModalCard != null && activeModalCard.gameObject.activeInHierarchy)
+                ? (Transform)activeModalCard
+                : (Transform)canvasRT;
+
+            var textsByParent = new Dictionary<Transform, List<Text>>();
+            Text[] activeTexts = auditRoot.GetComponentsInChildren<Text>(includeInactive: false);
+            for (int i = 0; i < activeTexts.Length; i++)
+            {
+                Text t = activeTexts[i];
+                if (t == null || !t.enabled || t.color.a <= 0.005f || string.IsNullOrEmpty(t.text)) continue;
+                if (IsHiddenByCanvasGroup(t.transform)) continue;
+                Transform parent = t.transform.parent;
+                if (parent == null) continue;
+                if (!textsByParent.TryGetValue(parent, out List<Text> list))
+                {
+                    list = new List<Text>();
+                    textsByParent[parent] = list;
+                }
+                list.Add(t);
+            }
+
+            const float overlapTol = 3f;
+            foreach (var kvp in textsByParent)
+            {
+                List<Text> siblings = kvp.Value;
+                if (siblings.Count < 2) continue;
+                for (int a = 0; a < siblings.Count; a++)
+                {
+                    Rect ra = GetWorldRect(siblings[a].rectTransform);
+                    for (int b = a + 1; b < siblings.Count; b++)
+                    {
+                        Rect rb = GetWorldRect(siblings[b].rectTransform);
+                        float overlapX = Mathf.Min(ra.xMax, rb.xMax) - Mathf.Max(ra.xMin, rb.xMin);
+                        float overlapY = Mathf.Min(ra.yMax, rb.yMax) - Mathf.Max(ra.yMin, rb.yMin);
+                        if (overlapX > overlapTol && overlapY > overlapTol)
+                        {
+                            violations.Add(
+                                $"[UI_VIOLATION] [{viewTag}] Sibling Text overlap ({overlapX:F1}x{overlapY:F1}px) under {GetHierarchyPath(kvp.Key, canvasRT)}: " +
+                                $"'{siblings[a].name}' (\"{Truncate(siblings[a].text, 24)}\") vs '{siblings[b].name}' (\"{Truncate(siblings[b].text, 24)}\")");
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool IsExcludedFromModalBounds(Transform t, Transform stopAt)
+        {
+            Transform cur = t;
+            while (cur != null && cur != stopAt)
+            {
+                string n = cur.name;
+                if (n == "ModalShadow" || n == "HeroCrestBadge") return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
+        private static RectTransform FindEnclosingMaskViewport(Transform t, Transform stopAt)
+        {
+            Transform cur = t.parent;
+            while (cur != null && cur != stopAt)
+            {
+                if (cur.GetComponent<RectMask2D>() != null || cur.GetComponent<Mask>() != null)
+                    return cur as RectTransform;
+                cur = cur.parent;
+            }
+            return null;
+        }
+
+        private static bool IsHiddenByCanvasGroup(Transform t)
+        {
+            Transform cur = t;
+            while (cur != null)
+            {
+                CanvasGroup cg = cur.GetComponent<CanvasGroup>();
+                if (cg != null && cg.alpha <= 0.005f) return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
+        private static Rect GetWorldRect(RectTransform rt)
+        {
+            Vector3[] corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            float minX = Mathf.Min(Mathf.Min(corners[0].x, corners[1].x), Mathf.Min(corners[2].x, corners[3].x));
+            float maxX = Mathf.Max(Mathf.Max(corners[0].x, corners[1].x), Mathf.Max(corners[2].x, corners[3].x));
+            float minY = Mathf.Min(Mathf.Min(corners[0].y, corners[1].y), Mathf.Min(corners[2].y, corners[3].y));
+            float maxY = Mathf.Max(Mathf.Max(corners[0].y, corners[1].y), Mathf.Max(corners[2].y, corners[3].y));
+            return Rect.MinMaxRect(minX, minY, maxX, maxY);
+        }
+
+        private static string FormatRect(Rect r) => $"[{r.xMin:F1}..{r.xMax:F1}, {r.yMin:F1}..{r.yMax:F1} ({r.width:F1}x{r.height:F1})]";
+
+        private static string GetHierarchyPath(Transform t, Transform root)
+        {
+            var parts = new List<string>();
+            Transform cur = t;
+            while (cur != null && cur != root)
+            {
+                parts.Add(cur.name);
+                cur = cur.parent;
+            }
+            parts.Reverse();
+            return string.Join("/", parts);
+        }
+
+        private static string Truncate(string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            string clean = s.Replace("\r", " ").Replace("\n", " ");
+            return clean.Length <= maxLen ? clean : clean.Substring(0, maxLen) + "...";
+        }
+
+        private static T GetPrivateField<T>(object target, string fieldName)
+        {
+            if (target == null) return default;
+            FieldInfo fi = target.GetType().GetField(fieldName, BindingFlags.NonPublic | BindingFlags.Instance);
+            if (fi == null) return default;
+            object val = fi.GetValue(target);
+            return val is T typed ? typed : default;
+        }
+
+        private static void SetStaticProperty(Type type, string propName, object value)
+        {
+            PropertyInfo pi = type.GetProperty(propName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            if (pi != null && pi.CanWrite) pi.SetValue(null, value);
+        }
+
+        private static void InvokePrivateMethod(object target, string methodName, params object[] args)
+        {
+            if (target == null) return;
+            MethodInfo mi = target.GetType().GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            mi?.Invoke(target, args);
         }
     }
 }

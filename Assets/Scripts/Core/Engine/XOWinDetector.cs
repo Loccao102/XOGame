@@ -19,7 +19,8 @@ namespace XOPlayable.Core
             int c,
             CellPiece piece,
             out List<XOCellPos> winLine,
-            out bool blockedStrictFive)
+            out bool blockedStrictFive,
+            bool hasTorusRing = false)
         {
             winLine = null;
             blockedStrictFive = false;
@@ -31,26 +32,27 @@ namespace XOPlayable.Core
             {
                 int dr = DirRow[d];
                 int dc = DirCol[d];
+                bool wrapHorizontal = (d == 0) && isTowerClimb && piece == CellPiece.X && hasTorusRing;
 
                 var line = new List<XOCellPos> { new XOCellPos(r, c) };
 
                 int nr = r + dr;
-                int nc = c + dc;
-                while (IsInBounds(boardSize, nr, nc) && board[nr, nc] == piece)
+                int nc = wrapHorizontal ? ((c + dc + boardSize) % boardSize) : (c + dc);
+                while (line.Count < boardSize && IsInBounds(boardSize, nr, nc) && board[nr, nc] == piece)
                 {
                     line.Add(new XOCellPos(nr, nc));
                     nr += dr;
-                    nc += dc;
+                    nc = wrapHorizontal ? ((nc + dc + boardSize) % boardSize) : (nc + dc);
                 }
                 var endAfter = new XOCellPos(nr, nc);
 
                 nr = r - dr;
-                nc = c - dc;
-                while (IsInBounds(boardSize, nr, nc) && board[nr, nc] == piece)
+                nc = wrapHorizontal ? ((c - dc + boardSize) % boardSize) : (c - dc);
+                while (line.Count < boardSize && IsInBounds(boardSize, nr, nc) && board[nr, nc] == piece)
                 {
                     line.Insert(0, new XOCellPos(nr, nc));
                     nr -= dr;
-                    nc -= dc;
+                    nc = wrapHorizontal ? ((nc - dc + boardSize) % boardSize) : (nc - dc);
                 }
                 var endBefore = new XOCellPos(nr, nc);
 

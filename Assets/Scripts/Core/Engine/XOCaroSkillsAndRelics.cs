@@ -9,6 +9,7 @@ namespace XOPlayable.Core
         {
             if (engine.State != MatchState.Playing || !engine.IsValidCell(r, c)) return false;
             if (engine.Board[r, c] != targetPiece) return false;
+            if (engine.IsBossCoreCell(r, c)) return false;
 
             engine.Board[r, c] = CellPiece.Empty;
             engine.PieceSizes[r, c] = 0;
@@ -22,6 +23,7 @@ namespace XOPlayable.Core
         {
             if (engine.State != MatchState.Playing || !engine.IsValidCell(r, c)) return false;
             if (engine.Board[r, c] != targetOpponent) return false;
+            if (engine.IsBossCoreCell(r, c)) return false;
 
             engine.Board[r, c] = newOwner;
             engine.FrozenTurns[r, c] = 0;
@@ -159,6 +161,157 @@ namespace XOPlayable.Core
                 && (skillName == "Bomb" || skillName == "Swap");
         }
 
+        public static bool TryPrepareBossIntent(
+            XOCaroEngine engine,
+            BotEquipmentType equipment,
+            out BossIntentType intentType,
+            out XOCellPos targetCell)
+        {
+            intentType = BossIntentType.None;
+            targetCell = XOCellPos.Invalid;
+            if (engine == null || engine.State != MatchState.Playing || engine.VariantRule == XOVariantRule.Infinite3x3)
+                return false;
+
+            if (equipment == BotEquipmentType.FrostStaff)
+                return TryPickFreezeTarget(engine, out intentType, out targetCell);
+            if (equipment == BotEquipmentType.FlameBlade)
+                return TryPickFlameTarget(engine, out intentType, out targetCell);
+            if (equipment == BotEquipmentType.ThornArmor)
+                return TryPickThornTarget(engine, out intentType, out targetCell);
+            if (equipment == BotEquipmentType.OmniCrown)
+            {
+                int slot = (engine.MoveHistory.Count / 2) % 3;
+                if (slot == 0 && TryPickFreezeTarget(engine, out intentType, out targetCell)) return true;
+                if (slot == 1 && TryPickFlameTarget(engine, out intentType, out targetCell)) return true;
+                if (TryPickThornTarget(engine, out intentType, out targetCell)) return true;
+                if (TryPickFreezeTarget(engine, out intentType, out targetCell)) return true;
+                return TryPickFlameTarget(engine, out intentType, out targetCell);
+            }
+            return false;
+        }
+
+        private static bool TryPickFreezeTarget(XOCaroEngine engine, out BossIntentType intentType, out XOCellPos targetCell)
+        {
+            intentType = BossIntentType.None;
+            targetCell = XOCellPos.Invalid;
+            List<XOCellPos> candidates = engine.GetCandidateCells(2);
+            long highest = 0;
+            XOCellPos best = XOCellPos.Invalid;
+            foreach (XOCellPos cell in candidates)
+            {
+                if (!engine.CanPlaceForPiece(cell.x, cell.y, CellPiece.X)) continue;
+                if (engine.WouldWinImmediatelyInternal(cell.x, cell.y, CellPiece.O)) return false;
+                long threat = engine.EvaluatePoint(cell.x, cell.y, CellPiece.X);
+                if (threat > highest) { highest = threat; best = cell; }
+            }
+            if (highest >= BossFreezeThreatMin && best.IsValid)
+            {
+                intentType = BossIntentType.FreezeCell;
+                targetCell = best;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryPickFlameTarget(XOCaroEngine engine, out BossIntentType intentType, out XOCellPos targetCell)
+        {
+            intentType = BossIntentType.None;
+            targetCell = XOCellPos.Invalid;
+            List<XOCellPos> candidates = engine.GetCandidateCells(1);
+            long maxThreat = 0;
+            XOCellPos best = XOCellPos.Invalid;
+            foreach (XOCellPos cell in candidates)
+            {
+                if (engine.Board[cell.x, cell.y] != CellPiece.X) continue;
+                long threat = engine.EvaluatePoint(cell.x, cell.y, CellPiece.X);
+                if (threat > maxThreat) { maxThreat = threat; best = cell; }
+            }
+            if (maxThreat >= 6000 && best.IsValid)
+            {
+                intentType = BossIntentType.FlameBomb;
+                targetCell = best;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryPickThornTarget(XOCaroEngine engine, out BossIntentType intentType, out XOCellPos targetCell)
+        {
+            intentType = BossIntentType.None;
+            targetCell = XOCellPos.Invalid;
+            List<XOCellPos> candidates = engine.GetCandidateCells(1);
+            long maxThreat = 0;
+            XOCellPos best = XOCellPos.Invalid;
+            foreach (XOCellPos cell in candidates)
+            {
+                if (!engine.CanPlaceForPiece(cell.x, cell.y, CellPiece.X)) continue;
+                long threat = engine.EvaluatePoint(cell.x, cell.y, CellPiece.X);
+                if (threat > maxThreat) { maxThreat = threat; best = cell; }
+            }
+            if (maxThreat >= 8000 && best.IsValid)
+            {
+                intentType = BossIntentType.ThornRock;
+                targetCell = best;
+                return true;
+            }
+            return false;
+        }
+
+        public static bool TryExecutePendingBossIntent(
+            XOCaroEngine engine,
+            BossIntentType intentType,
+            XOCellPos targetCell,
+            out bool counteredByPlayer)
+        {
+            counteredByPlayer = false;
+            if (engine == null || engine.State != MatchState.Playing || intentType == BossIntentType.None || !targetCell.IsValid)
+                return false;
+
+            int r = targetCell.x;
+            int c = targetCell.y;
+            if (!engine.IsValidCell(r, c)) return false;
+
+            if (intentType == BossIntentType.FreezeCell)
+            {
+                if (engine.Board[r, c] != CellPiece.Empty || engine.SpecialTiles[r, c] == SpecialTileType.RockObstacle)
+                {
+                    counteredByPlayer = true;
+                    return false;
+                }
+                bool hasThaw = engine.HasRelicInternal(CaroRelicType.ThawCharm);
+                engine.FrozenTurns[r, c] = BossFreezeTurns;
+                engine.FrozenFor[r, c] = hasThaw ? CellPiece.O : CellPiece.Empty;
+                return true;
+            }
+
+            if (intentType == BossIntentType.FlameBomb)
+            {
+                if (engine.Board[r, c] != CellPiece.X)
+                {
+                    counteredByPlayer = true;
+                    return false;
+                }
+                engine.Board[r, c] = CellPiece.Empty;
+                engine.PieceSizes[r, c] = 0;
+                engine.RemoveFromQueuesInternal(targetCell);
+                engine.RemoveLastHistoryAtInternal(r, c);
+                return true;
+            }
+
+            if (intentType == BossIntentType.ThornRock)
+            {
+                if (engine.Board[r, c] != CellPiece.Empty || engine.SpecialTiles[r, c] == SpecialTileType.RockObstacle)
+                {
+                    counteredByPlayer = true;
+                    return false;
+                }
+                engine.SpecialTiles[r, c] = SpecialTileType.RockObstacle;
+                return true;
+            }
+
+            return false;
+        }
+
         public static bool TryExecuteGuardianAegis(
             XOCaroEngine engine,
             XORoguelikeRunState runState,
@@ -166,7 +319,8 @@ namespace XOPlayable.Core
             out XOCellPos frozenCell)
         {
             frozenCell = XOCellPos.Invalid;
-            if (!engine.IsTowerClimb || !hasGuardianAegis || runState.GuardianAegisTriggeredThisMatch)
+            int maxCharges = runState.GetRelicMaxCharges(CaroRelicType.GuardianAegis, engine.IsTowerClimb);
+            if (!engine.IsTowerClimb || !hasGuardianAegis || runState.GuardianAegisUses >= maxCharges)
                 return false;
 
             for (int r = 0; r < engine.BoardSize; r++)
@@ -182,7 +336,7 @@ namespace XOPlayable.Core
                     if (aiWouldWin)
                     {
                         FreezeEmptyCell(engine, r, c, 2);
-                        runState.GuardianAegisTriggeredThisMatch = true;
+                        runState.GuardianAegisUses++;
                         frozenCell = new XOCellPos(r, c);
                         return true;
                     }
@@ -200,7 +354,8 @@ namespace XOPlayable.Core
             out XOCellPos shatteredCell)
         {
             shatteredCell = XOCellPos.Invalid;
-            if (!engine.IsTowerClimb || !hasShatterHammer || runState.ShatterHammerTriggeredThisMatch)
+            int maxCharges = runState.GetRelicMaxCharges(CaroRelicType.ShatterHammer, engine.IsTowerClimb);
+            if (!engine.IsTowerClimb || !hasShatterHammer || runState.ShatterHammerUses >= maxCharges)
                 return false;
 
             for (int dr = -1; dr <= 1; dr++)
@@ -209,10 +364,12 @@ namespace XOPlayable.Core
                 {
                     if (dr == 0 && dc == 0) continue;
                     int nr = r + dr, nc = c + dc;
-                    if (engine.IsValidCell(nr, nc) && engine.Board[nr, nc] == CellPiece.O)
+                    if (engine.IsValidCell(nr, nc) && engine.Board[nr, nc] == CellPiece.O && !engine.IsBossCoreCell(nr, nc))
                     {
                         engine.Board[nr, nc] = CellPiece.Empty;
-                        runState.ShatterHammerTriggeredThisMatch = true;
+                        engine.PieceSizes[nr, nc] = 0;
+                        engine.RemoveFromQueuesInternal(new XOCellPos(nr, nc));
+                        runState.ShatterHammerUses++;
                         shatteredCell = new XOCellPos(nr, nc);
                         return true;
                     }

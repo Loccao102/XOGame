@@ -2,6 +2,17 @@ using System;
 
 namespace XOPlayable.Core
 {
+    /// <summary>
+    /// Visual tactile material family applied to 3D buttons, pills, panels, board tiles, and classic X/O pieces.
+    /// </summary>
+    public enum XOUIThemeStyle
+    {
+        JellyPop = 0,
+        MarshmallowClay = 1,
+        WoodenToybox = 2,
+        CartoonSticker = 3
+    }
+
     [Serializable]
     public class XOThemePalette
     {
@@ -10,6 +21,7 @@ namespace XOPlayable.Core
         public string subtitle;
         public int coinCost;
         public bool unlockedByDefault;
+        public XOUIThemeStyle uiStyle = XOUIThemeStyle.JellyPop;
 
         // Main Background & UI Panels
         public XOColor backgroundTop;

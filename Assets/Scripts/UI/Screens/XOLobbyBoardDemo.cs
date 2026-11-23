@@ -35,11 +35,11 @@ namespace XOPlayable.UI
         {
             _frame = root.gameObject.GetComponent<Image>();
             if (_frame == null) _frame = root.gameObject.AddComponent<Image>();
-            _frame.sprite = XOProceduralAssets.CardPanelSprite;
+            _frame.sprite = XOProceduralAssets.Button3DSprite;
             _frame.type = Image.Type.Sliced;
             _frame.raycastTarget = false;
 
-            float pad = size * 0.035f;
+            float pad = size * 0.042f;
             float cell = (size - pad * 2f) / N;
             _cells = new Image[N * N];
             _pieces = new Image[N * N];
@@ -51,9 +51,10 @@ namespace XOPlayable.UI
                     int i = r * N + c;
                     GameObject cellObj = XOUIBuilder.CreateUIObject($"Cell_{r}_{c}", root);
                     RectTransform rt = cellObj.GetComponent<RectTransform>();
-                    rt.SetAnchor(new Vector2(0f, 1f), new Vector2(0f, 1f));
+                    // Anchor to the top-left corner but keep a centred pivot: lift 3px so cells sit cleanly above the 3D lip.
+                    rt.SetAnchor(new Vector2(0f, 1f), new Vector2(0.5f, 0.5f));
                     rt.sizeDelta = new Vector2(cell - 4f, cell - 4f);
-                    rt.anchoredPosition = new Vector2(pad + cell * (c + 0.5f), -(pad + cell * (r + 0.5f)));
+                    rt.anchoredPosition = new Vector2(pad + cell * (c + 0.5f), -(pad - 3f + cell * (r + 0.5f)));
 
                     Image bg = cellObj.AddComponent<Image>();
                     bg.sprite = XOProceduralAssets.SoftCellSprite;
@@ -117,7 +118,7 @@ namespace XOPlayable.UI
                 Image p = _pieces[idx];
                 p.enabled = true;
 
-                Color col = isX ? _xCol : _oCol;
+                Color col = Color.white;
                 col.a = fade;
                 p.color = col;
 

@@ -33,6 +33,9 @@ namespace XOPlayable.Ads
 
         [DllImport("__Internal")]
         private static extern float XOPlayable_GetSafeAreaInsetNorm(int edge);
+
+        [DllImport("__Internal")]
+        private static extern void XOPlayable_UnlockAudio();
 #endif
 
         [Header("Playable Distribution & CTA Settings")]
@@ -48,6 +51,7 @@ namespace XOPlayable.Ads
         public event Action<string, Action, Action> CustomRewardedAdProvider;
 
         private GameObject _adModalRoot;
+        private RectTransform _adChestIconRT;
         private Text _adRewardDescText;
         private Text _adTimerText;
         private Image _adProgressBarFill;
@@ -168,6 +172,20 @@ namespace XOPlayable.Ads
             Time.timeScale = (_isHostPaused || _isBrowserHidden) ? 0f : 1f;
         }
 
+        /// <summary>Ensures WebGL AudioContext and AudioListener are active and unpaused upon direct user interaction.</summary>
+        public void UnlockAudioFromUserGesture()
+        {
+            if (!_hasWindowFocus || _isBrowserHidden)
+            {
+                _hasWindowFocus = true;
+                _isBrowserHidden = false;
+                ApplyHostLifecycleState();
+            }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            XOPlayable_UnlockAudio();
+#endif
+        }
+
         public void ReportPlayableScore(int score)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -237,77 +255,155 @@ namespace XOPlayable.Ads
             rootRT.offsetMax = Vector2.zero;
 
             Image bgImg = _adModalRoot.GetComponent<Image>();
-            bgImg.color = new Color(0.02f, 0.04f, 0.08f, 0.92f);
+            bgImg.color = new Color(0.05f, 0.08f, 0.16f, 0.74f);
 
-            // Center 3D Beveled Card
-            GameObject card = new GameObject("AdCard", typeof(RectTransform), typeof(Image));
+            // Modern Floating-Crest Rewarded Ad Dialog matching all other modals
+            Color amberBanner = XOProceduralAssets.Hex("#F59E0B");
+            GameObject card = new GameObject("AdCard", typeof(RectTransform));
             card.transform.SetParent(_adModalRoot.transform, false);
             RectTransform cardRT = card.GetComponent<RectTransform>();
             AdCardRT = cardRT;
             cardRT.anchorMin = new Vector2(0.5f, 0.5f);
             cardRT.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRT.sizeDelta = new Vector2(720f, 520f);
+            cardRT.sizeDelta = new Vector2(880f, 580f);
 
-            Image cardImg = card.GetComponent<Image>();
-            cardImg.sprite = XOProceduralAssets.CardPanelSprite;
-            cardImg.type = Image.Type.Sliced;
-            cardImg.color = XOProceduralAssets.Hex("#1E293B");
+            // 1. Soft ambient drop shadow behind the floating card
+            GameObject shadowObj = new GameObject("ModalShadow", typeof(RectTransform), typeof(Image));
+            shadowObj.transform.SetParent(card.transform, false);
+            RectTransform shRT = shadowObj.GetComponent<RectTransform>();
+            shRT.anchorMin = Vector2.zero;
+            shRT.anchorMax = Vector2.one;
+            shRT.offsetMin = new Vector2(-28f, -36f);
+            shRT.offsetMax = new Vector2(28f, 18f);
+            Image shImg = shadowObj.GetComponent<Image>();
+            shImg.sprite = XOProceduralAssets.ModalShadowSprite;
+            shImg.type = Image.Type.Sliced;
+            shImg.color = Color.white;
+            shImg.raycastTarget = false;
 
-            // Top Ad Pill Badge with Video Icon
-            GameObject badge = new GameObject("AdBadge", typeof(RectTransform), typeof(Image));
-            badge.transform.SetParent(card.transform, false);
-            RectTransform badgeRT = badge.GetComponent<RectTransform>();
-            badgeRT.anchorMin = new Vector2(0.5f, 1f);
-            badgeRT.anchorMax = new Vector2(0.5f, 1f);
-            badgeRT.anchoredPosition = new Vector2(0f, -44f);
-            badgeRT.sizeDelta = new Vector2(340f, 50f);
-            Image badgeImg = badge.GetComponent<Image>();
-            badgeImg.sprite = XOProceduralAssets.PillSprite;
-            badgeImg.type = Image.Type.Sliced;
-            badgeImg.color = XOProceduralAssets.Hex("#F59E0B");
+            // 2. Silky elevated warm-ivory surface
+            GameObject surfaceObj = new GameObject("ModalSurface", typeof(RectTransform), typeof(Image));
+            surfaceObj.transform.SetParent(card.transform, false);
+            RectTransform surfRT = surfaceObj.GetComponent<RectTransform>();
+            surfRT.anchorMin = Vector2.zero;
+            surfRT.anchorMax = Vector2.one;
+            surfRT.offsetMin = Vector2.zero;
+            surfRT.offsetMax = Vector2.zero;
+            Image surfImg = surfaceObj.GetComponent<Image>();
+            surfImg.sprite = XOProceduralAssets.ModalCardSprite;
+            surfImg.type = Image.Type.Sliced;
+            surfImg.color = new Color(1.0f, 0.996f, 0.988f, 1.0f);
 
-            GameObject adIconObj = new GameObject("AdIcon", typeof(RectTransform), typeof(Image));
-            adIconObj.transform.SetParent(badge.transform, false);
-            RectTransform adIconRT = adIconObj.GetComponent<RectTransform>();
-            adIconRT.anchorMin = new Vector2(0f, 0.5f);
-            adIconRT.anchorMax = new Vector2(0f, 0.5f);
-            adIconRT.anchoredPosition = new Vector2(32f, 0f);
-            adIconRT.sizeDelta = new Vector2(34f, 34f);
-            adIconObj.GetComponent<Image>().sprite = XOProceduralAssets.IconVideoAd;
+            // 3. Flush edge-to-edge curved amber top cap
+            GameObject plate = new GameObject("HeaderPlate", typeof(RectTransform), typeof(Image));
+            plate.transform.SetParent(card.transform, false);
+            RectTransform plateRT = plate.GetComponent<RectTransform>();
+            plateRT.anchorMin = new Vector2(0f, 1f);
+            plateRT.anchorMax = new Vector2(1f, 1f);
+            plateRT.pivot = new Vector2(0.5f, 1f);
+            plateRT.offsetMin = new Vector2(0f, -142f);
+            plateRT.offsetMax = new Vector2(0f, 0f);
+            Image plateImg = plate.GetComponent<Image>();
+            plateImg.sprite = XOProceduralAssets.ModalHeaderCapSprite;
+            plateImg.type = Image.Type.Sliced;
+            plateImg.color = amberBanner;
+            plateImg.raycastTarget = false;
 
-            Text badgeTxt = CreateText(badge.transform, "REWARDED VIDEO AD", uiFont, 21, FontStyle.Bold, XOProceduralAssets.Hex("#0F172A"));
-            badgeTxt.rectTransform.offsetMin = new Vector2(44f, 0f);
+            // 4. Floating 3D Chest Crest straddling the top edge (animated by XOModalTracker & countdown)
+            GameObject crestRoot = new GameObject("HeroCrestBadge", typeof(RectTransform));
+            crestRoot.transform.SetParent(card.transform, false);
+            RectTransform crestRT = crestRoot.GetComponent<RectTransform>();
+            crestRT.anchorMin = new Vector2(0.5f, 1f);
+            crestRT.anchorMax = new Vector2(0.5f, 1f);
+            crestRT.pivot = new Vector2(0.5f, 0.5f);
+            crestRT.anchoredPosition = new Vector2(0f, 2f);
+            crestRT.sizeDelta = new Vector2(128f, 128f);
 
-            // Center Chest Icon
+            GameObject crestShadow = new GameObject("CrestShadow", typeof(RectTransform), typeof(Image));
+            crestShadow.transform.SetParent(crestRoot.transform, false);
+            RectTransform csRT = crestShadow.GetComponent<RectTransform>();
+            csRT.anchorMin = Vector2.zero;
+            csRT.anchorMax = Vector2.one;
+            csRT.offsetMin = new Vector2(-8f, -14f);
+            csRT.offsetMax = new Vector2(8f, 4f);
+            Image csImg = crestShadow.GetComponent<Image>();
+            csImg.sprite = XOProceduralAssets.CircleSprite;
+            csImg.color = new Color(0.06f, 0.10f, 0.22f, 0.24f);
+            csImg.raycastTarget = false;
+
+            GameObject outerRing = new GameObject("CrestRing", typeof(RectTransform), typeof(Image));
+            outerRing.transform.SetParent(crestRoot.transform, false);
+            RectTransform orRT = outerRing.GetComponent<RectTransform>();
+            orRT.anchorMin = Vector2.zero;
+            orRT.anchorMax = Vector2.one;
+            orRT.offsetMin = Vector2.zero;
+            orRT.offsetMax = Vector2.zero;
+            Image orImg = outerRing.GetComponent<Image>();
+            orImg.sprite = XOProceduralAssets.CircleSprite;
+            orImg.color = Color.white;
+            orImg.raycastTarget = false;
+
+            GameObject innerDisc = new GameObject("CrestDisc", typeof(RectTransform), typeof(Image));
+            innerDisc.transform.SetParent(crestRoot.transform, false);
+            RectTransform idRT = innerDisc.GetComponent<RectTransform>();
+            idRT.anchorMin = Vector2.zero;
+            idRT.anchorMax = Vector2.one;
+            idRT.offsetMin = new Vector2(10f, 10f);
+            idRT.offsetMax = new Vector2(-10f, -10f);
+            Image idImg = innerDisc.GetComponent<Image>();
+            idImg.sprite = XOProceduralAssets.CircleSprite;
+            idImg.color = XOProceduralAssets.Hex("#FEF3C7");
+            idImg.raycastTarget = false;
+
             GameObject chestIconObj = new GameObject("RewardChestIcon", typeof(RectTransform), typeof(Image));
-            chestIconObj.transform.SetParent(card.transform, false);
-            RectTransform chestRT = chestIconObj.GetComponent<RectTransform>();
-            chestRT.anchorMin = new Vector2(0.5f, 0.5f);
-            chestRT.anchorMax = new Vector2(0.5f, 0.5f);
-            chestRT.anchoredPosition = new Vector2(0f, 75f);
-            chestRT.sizeDelta = new Vector2(115f, 115f);
-            chestIconObj.GetComponent<Image>().sprite = XOProceduralAssets.IconChest;
+            chestIconObj.transform.SetParent(crestRoot.transform, false);
+            _adChestIconRT = chestIconObj.GetComponent<RectTransform>();
+            _adChestIconRT.anchorMin = new Vector2(0.5f, 0.5f);
+            _adChestIconRT.anchorMax = new Vector2(0.5f, 0.5f);
+            _adChestIconRT.anchoredPosition = new Vector2(0f, 2f);
+            _adChestIconRT.sizeDelta = new Vector2(74f, 74f);
+            Image chestImg = chestIconObj.GetComponent<Image>();
+            chestImg.sprite = XOProceduralAssets.IconChest;
+            chestImg.preserveAspect = true;
+            chestImg.raycastTarget = false;
 
-            // Reward Description
-            _adRewardDescText = CreateText(card.transform, "Reward: +2 Undo Moves", uiFont, 27, FontStyle.Bold, Color.white);
+            string badgeLabel = standalonePlayableOnly ? "Bonus Reward" : "Rewarded Video";
+            Text badgeTxt = CreateText(plate.transform, badgeLabel, uiFont, 40, FontStyle.Bold, Color.white);
+            badgeTxt.resizeTextForBestFit = true;
+            badgeTxt.resizeTextMinSize = 25;
+            badgeTxt.resizeTextMaxSize = 40;
+            badgeTxt.rectTransform.offsetMin = new Vector2(84f, 12f);
+            badgeTxt.rectTransform.offsetMax = new Vector2(-84f, -66f);
+            Shadow titleShadow = badgeTxt.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0.25f, 0.12f, 0.02f, 0.36f);
+            titleShadow.effectDistance = new Vector2(0f, -2.5f);
+
+            // Airy Reward Description directly on warm ivory
+            _adRewardDescText = CreateText(card.transform, "Reward: +2 Undo Moves", uiFont, 32, FontStyle.Bold, XOProceduralAssets.ColInk);
+            _adRewardDescText.resizeTextForBestFit = true;
+            _adRewardDescText.resizeTextMinSize = 22;
+            _adRewardDescText.resizeTextMaxSize = 32;
             RectTransform descRT = _adRewardDescText.GetComponent<RectTransform>();
-            descRT.anchorMin = new Vector2(0.5f, 0.5f);
-            descRT.anchorMax = new Vector2(0.5f, 0.5f);
-            descRT.anchoredPosition = new Vector2(0f, -20f);
-            descRT.sizeDelta = new Vector2(640f, 70f);
+            descRT.anchorMin = new Vector2(0f, 1f);
+            descRT.anchorMax = new Vector2(1f, 1f);
+            descRT.pivot = new Vector2(0.5f, 1f);
+            descRT.offsetMin = new Vector2(40f, -274f);
+            descRT.offsetMax = new Vector2(-40f, -166f);
 
-            // Progress Bar
+            // Sleek modern Progress Bar
             GameObject barBg = new GameObject("ProgressBarBG", typeof(RectTransform), typeof(Image));
             barBg.transform.SetParent(card.transform, false);
             RectTransform barBgRT = barBg.GetComponent<RectTransform>();
-            barBgRT.anchorMin = new Vector2(0.5f, 0.5f);
-            barBgRT.anchorMax = new Vector2(0.5f, 0.5f);
-            barBgRT.anchoredPosition = new Vector2(0f, -88f);
-            barBgRT.sizeDelta = new Vector2(560f, 26f);
+            barBgRT.anchorMin = new Vector2(0f, 1f);
+            barBgRT.anchorMax = new Vector2(1f, 1f);
+            barBgRT.pivot = new Vector2(0.5f, 1f);
+            barBgRT.offsetMin = new Vector2(52f, -330f);
+            barBgRT.offsetMax = new Vector2(-52f, -292f);
             Image barBgImg = barBg.GetComponent<Image>();
-            barBgImg.sprite = XOProceduralAssets.PillSprite;
+            barBgImg.sprite = XOProceduralAssets.ModalTraySprite;
             barBgImg.type = Image.Type.Sliced;
-            barBgImg.color = XOProceduralAssets.Hex("#0F172A");
+            barBgImg.color = XOProceduralAssets.Hex("#E8EEF7");
+            barBgImg.raycastTarget = false;
 
             GameObject barFill = new GameObject("ProgressBarFill", typeof(RectTransform), typeof(Image));
             barFill.transform.SetParent(barBg.transform, false);
@@ -322,47 +418,59 @@ namespace XOPlayable.Ads
             _adProgressBarFill.fillMethod = Image.FillMethod.Horizontal;
             _adProgressBarFill.fillAmount = 0f;
             _adProgressBarFill.color = XOProceduralAssets.Hex("#22C55E");
+            _adProgressBarFill.raycastTarget = false;
 
-            _adTimerText = CreateText(card.transform, "Unlocking reward... 2.0s", uiFont, 21, FontStyle.Normal, XOProceduralAssets.Hex("#94A3B8"));
+            _adTimerText = CreateText(card.transform, "Unlocking reward... 2.0s", uiFont, 26, FontStyle.Bold, XOProceduralAssets.Hex("#475569"));
             RectTransform timerRT = _adTimerText.GetComponent<RectTransform>();
-            timerRT.anchorMin = new Vector2(0.5f, 0.5f);
-            timerRT.anchorMax = new Vector2(0.5f, 0.5f);
-            timerRT.anchoredPosition = new Vector2(0f, -130f);
-            timerRT.sizeDelta = new Vector2(560f, 38f);
+            timerRT.anchorMin = new Vector2(0f, 1f);
+            timerRT.anchorMax = new Vector2(1f, 1f);
+            timerRT.pivot = new Vector2(0.5f, 1f);
+            timerRT.offsetMin = new Vector2(40f, -384f);
+            timerRT.offsetMax = new Vector2(-40f, -342f);
 
-            // 3D Claim Reward Button
+            // Full-width 3D Claim Reward Button
             GameObject claimBtnObj = new GameObject("ClaimRewardBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             claimBtnObj.transform.SetParent(card.transform, false);
             RectTransform claimRT = claimBtnObj.GetComponent<RectTransform>();
-            claimRT.anchorMin = new Vector2(0.5f, 0f);
-            claimRT.anchorMax = new Vector2(0.5f, 0f);
-            claimRT.anchoredPosition = new Vector2(0f, 62f);
-            claimRT.sizeDelta = new Vector2(420f, 76f);
+            claimRT.anchorMin = new Vector2(0f, 0f);
+            claimRT.anchorMax = new Vector2(1f, 0f);
+            claimRT.pivot = new Vector2(0.5f, 0f);
+            claimRT.offsetMin = new Vector2(32f, 28f);
+            claimRT.offsetMax = new Vector2(-32f, 122f);
 
             Image claimImg = claimBtnObj.GetComponent<Image>();
             claimImg.sprite = XOProceduralAssets.Button3DSprite;
             claimImg.type = Image.Type.Sliced;
-            claimImg.color = XOProceduralAssets.Hex("#22C55E");
+            claimImg.color = XOProceduralAssets.ColMint;
 
             _adCloseClaimButton = claimBtnObj.GetComponent<Button>();
+            _adCloseClaimButton.targetGraphic = claimImg;
             _adCloseClaimButton.onClick.AddListener(OnClaimRewardClicked);
-            _adCloseClaimButtonText = CreateText(claimBtnObj.transform, "CLAIM REWARD NOW", uiFont, 24, FontStyle.Bold, Color.white);
+            _adCloseClaimButtonText = CreateText(claimBtnObj.transform, "Claim Reward", uiFont, 33, FontStyle.Bold, XOProceduralAssets.ColInk);
+            _adCloseClaimButtonText.resizeTextForBestFit = true;
+            _adCloseClaimButtonText.resizeTextMinSize = 23;
+            _adCloseClaimButtonText.resizeTextMaxSize = 33;
 
-            // Skip Button (Top Right)
+            // Frosted translucent circular Close / Skip button (matches XOUIBuilder.CreateModalCloseCircle)
             GameObject skipBtnObj = new GameObject("SkipAdBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             skipBtnObj.transform.SetParent(card.transform, false);
             RectTransform skipRT = skipBtnObj.GetComponent<RectTransform>();
             skipRT.anchorMin = new Vector2(1f, 1f);
             skipRT.anchorMax = new Vector2(1f, 1f);
-            skipRT.anchoredPosition = new Vector2(-38f, -38f);
-            skipRT.sizeDelta = new Vector2(48f, 48f);
+            skipRT.anchoredPosition = new Vector2(-46f, -48f);
+            skipRT.sizeDelta = new Vector2(64f, 64f);
             Image skipImg = skipBtnObj.GetComponent<Image>();
             skipImg.sprite = XOProceduralAssets.CircleSprite;
-            skipImg.color = XOProceduralAssets.Hex("#334155");
+            skipImg.color = new Color(1f, 1f, 1f, 0.24f);
 
             Button skipBtn = skipBtnObj.GetComponent<Button>();
+            skipBtn.targetGraphic = skipImg;
             skipBtn.onClick.AddListener(OnSkipAdClicked);
-            CreateText(skipBtnObj.transform, "X", uiFont, 22, FontStyle.Bold, XOProceduralAssets.Hex("#CBD5E1"));
+            Text skipTxt = CreateText(skipBtnObj.transform, "×", uiFont, 42, FontStyle.Bold, Color.white);
+            skipTxt.rectTransform.offsetMin = new Vector2(0f, 2f);
+            Shadow skipShadow = skipTxt.gameObject.AddComponent<Shadow>();
+            skipShadow.effectColor = new Color(0.25f, 0.12f, 0.02f, 0.32f);
+            skipShadow.effectDistance = new Vector2(0f, -2f);
 
             _adModalRoot.SetActive(false);
         }
@@ -403,8 +511,9 @@ namespace XOPlayable.Ads
         private IEnumerator SimulateRewardedVideoRoutine()
         {
             _adCloseClaimButton.interactable = false;
-            _adCloseClaimButton.GetComponent<Image>().color = XOProceduralAssets.Hex("#475569");
-            _adCloseClaimButtonText.text = "PLAYING VIDEO...";
+            _adCloseClaimButton.GetComponent<Image>().color = XOProceduralAssets.ColTileEdge;
+            _adCloseClaimButtonText.color = XOProceduralAssets.ColMuted;
+            _adCloseClaimButtonText.text = "Unlocking Reward...";
 
             float elapsed = 0f;
             while (elapsed < simulatedAdDuration)
@@ -413,18 +522,33 @@ namespace XOPlayable.Ads
                 float progress = Mathf.Clamp01(elapsed / simulatedAdDuration);
                 _adProgressBarFill.fillAmount = progress;
 
+                if (_adChestIconRT != null)
+                {
+                    float wiggle = Mathf.Sin(elapsed * 14f) * (5f + 6f * progress);
+                    float pulse = 1f + Mathf.Abs(Mathf.Sin(elapsed * 7f)) * (0.06f + 0.08f * progress);
+                    _adChestIconRT.localRotation = Quaternion.Euler(0f, 0f, wiggle);
+                    _adChestIconRT.localScale = new Vector3(pulse, pulse, 1f);
+                }
+
                 float remain = Mathf.Max(0f, simulatedAdDuration - elapsed);
                 _adTimerText.text = $"Reward unlocks in {remain:0.0}s...";
                 yield return null;
             }
 
+            if (_adChestIconRT != null)
+            {
+                _adChestIconRT.localRotation = Quaternion.identity;
+                _adChestIconRT.localScale = new Vector3(1.18f, 1.18f, 1f);
+            }
             _adProgressBarFill.fillAmount = 1f;
             _adTimerText.text = "Reward unlocked!";
             _adCloseClaimButton.interactable = true;
-            _adCloseClaimButton.GetComponent<Image>().color = XOProceduralAssets.Hex("#22C55E");
-            _adCloseClaimButtonText.text = "CLAIM REWARD NOW";
+            _adCloseClaimButton.GetComponent<Image>().color = XOProceduralAssets.ColMint;
+            _adCloseClaimButtonText.color = XOProceduralAssets.ColInk;
+            _adCloseClaimButtonText.text = "Claim Reward";
 
             yield return new WaitForSecondsRealtime(0.30f);
+            if (_adChestIconRT != null) _adChestIconRT.localScale = Vector3.one;
             if (_isShowingAd)
             {
                 OnClaimRewardClicked();
@@ -486,7 +610,7 @@ namespace XOPlayable.Ads
             t.font = font;
             t.text = content;
             t.fontSize = size;
-            t.fontStyle = style;
+            t.fontStyle = style == FontStyle.Bold ? FontStyle.Normal : (style == FontStyle.BoldAndItalic ? FontStyle.Italic : style);
             t.color = color;
             t.alignment = TextAnchor.MiddleCenter;
             t.raycastTarget = false;

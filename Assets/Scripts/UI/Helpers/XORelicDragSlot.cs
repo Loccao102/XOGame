@@ -14,6 +14,7 @@ namespace XOPlayable.UI
     public sealed class XORelicDragSlot : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         private CaroRelic _relic;
+        private int _slotIndex;
         private int _refundCoins;
         private RectTransform _dragParent;
         private RectTransform _equippedTray;
@@ -23,6 +24,7 @@ namespace XOPlayable.UI
         private Font _font;
         private Action<CaroRelic> _onInspect;
         private Action<CaroRelic> _onSell;
+        private Action<int, int> _onReorder;
 
         private GameObject _ghostObj;
         private RectTransform _ghostRT;
@@ -31,6 +33,7 @@ namespace XOPlayable.UI
 
         public void Configure(
             CaroRelic relic,
+            int slotIndex,
             int refundCoins,
             RectTransform dragParent,
             RectTransform equippedTray,
@@ -39,9 +42,11 @@ namespace XOPlayable.UI
             Text sellZoneText,
             Font font,
             Action<CaroRelic> onInspect,
-            Action<CaroRelic> onSell)
+            Action<CaroRelic> onSell,
+            Action<int, int> onReorder = null)
         {
             _relic = relic;
+            _slotIndex = slotIndex;
             _refundCoins = refundCoins;
             _dragParent = dragParent;
             _equippedTray = equippedTray;
@@ -51,7 +56,9 @@ namespace XOPlayable.UI
             _font = font;
             _onInspect = onInspect;
             _onSell = onSell;
-            _slotCanvasGroup = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            _onReorder = onReorder;
+            _slotCanvasGroup = GetComponent<CanvasGroup>();
+            if (_slotCanvasGroup == null) _slotCanvasGroup = gameObject.AddComponent<CanvasGroup>();
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -89,12 +96,39 @@ namespace XOPlayable.UI
         {
             if (!_dragging) return;
             bool shouldSell = IsOverSellTarget(eventData);
+            int targetSlot = shouldSell ? -1 : FindTrayDropIndex(eventData);
             CleanupDragVisuals();
 
             if (shouldSell && _relic != null)
             {
                 _onSell?.Invoke(_relic);
             }
+            else if (targetSlot >= 0 && targetSlot != _slotIndex)
+            {
+                _onReorder?.Invoke(_slotIndex, targetSlot);
+            }
+        }
+
+        private int FindTrayDropIndex(PointerEventData eventData)
+        {
+            if (_equippedTray == null || _equippedTray.childCount == 0) return -1;
+            int closestIdx = -1;
+            float bestDist = float.MaxValue;
+            int maxValid = Mathf.Max(0, XORoguelikeRunManager.EquippedRelics.Count - 1);
+
+            for (int i = 0; i <= maxValid && i < _equippedTray.childCount; i++)
+            {
+                RectTransform childRT = _equippedTray.GetChild(i) as RectTransform;
+                if (childRT == null) continue;
+                Vector2 screenPos = RectTransformUtility.WorldToScreenPoint(eventData.pressEventCamera, childRT.position);
+                float dist = Mathf.Abs(eventData.position.x - screenPos.x);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    closestIdx = i;
+                }
+            }
+            return closestIdx;
         }
 
         private void OnDisable() => CleanupDragVisuals();
@@ -119,7 +153,8 @@ namespace XOPlayable.UI
             bg.raycastTarget = false;
 
             XOUIBuilder.CreateIconImage(_ghostRT, _relic.GetIcon(), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(40f, 40f));
-            Text lbl = XOUIBuilder.CreateText(_ghostRT, _font, $"{_relic.name}\n+{_refundCoins}c", 13, FontStyle.Bold, TextAnchor.LowerCenter);
+            string ghostLabel = _onSell != null ? $"{_relic.name}\n+{_refundCoins}c" : _relic.name;
+            Text lbl = XOUIBuilder.CreateText(_ghostRT, _font, ghostLabel, 13, FontStyle.Bold, TextAnchor.LowerCenter);
             lbl.rectTransform.offsetMin = new Vector2(6f, 8f);
             lbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
         }
@@ -135,6 +170,11 @@ namespace XOPlayable.UI
 
         private bool IsOverSellTarget(PointerEventData eventData)
         {
+            if (_onSell == null)
+            {
+                return false;
+            }
+
             if (_sellDropZone != null && _sellDropZone.gameObject.activeInHierarchy
                 && RectTransformUtility.RectangleContainsScreenPoint(_sellDropZone, eventData.position, eventData.pressEventCamera))
             {
@@ -160,7 +200,7 @@ namespace XOPlayable.UI
             {
                 _sellZoneText.text = armed
                     ? $"Release to sell {_relic.name} (+{_refundCoins} coins)"
-                    : $"Drag here or outside tray to sell (+{_refundCoins} coins)";
+                    : $"Drag left/right in tray to reorder · Drag here to sell (+{_refundCoins}c)";
                 _sellZoneText.color = Color.white;
             }
         }

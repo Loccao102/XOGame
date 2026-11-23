@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace XOPlayable.Core
@@ -299,6 +300,74 @@ namespace XOPlayable.Core
 
         public static XOPuzzleStage GeneratePuzzleStage(int stageNumber, int boardSize)
             => XOPuzzleCatalog.GenerateStage(stageNumber, boardSize);
+
+        // ---- 7-Day Daily Login Streak ----------------------------------------------------------------------
+
+        public struct XODailyLoginReward
+        {
+            public int day;
+            public string shortLabel;
+            public string detailText;
+            public int coins;
+            public int hints;
+            public int undos;
+            public int bombs;
+            public int freezes;
+            public int swaps;
+        }
+
+        public static readonly XODailyLoginReward[] DailyLoginRewards = new[]
+        {
+            new XODailyLoginReward { day = 1, shortLabel = "+25c",    detailText = "+25 Coins",                    coins = 25 },
+            new XODailyLoginReward { day = 2, shortLabel = "+1 Hint", detailText = "+15 Coins & +1 Tactical Hint", coins = 15, hints = 1 },
+            new XODailyLoginReward { day = 3, shortLabel = "+40c",    detailText = "+40 Coins",                    coins = 40 },
+            new XODailyLoginReward { day = 4, shortLabel = "+2 Undo", detailText = "+20 Coins & +2 Undo Moves",    coins = 20, undos = 2 },
+            new XODailyLoginReward { day = 5, shortLabel = "+60c",    detailText = "+60 Coins",                    coins = 60 },
+            new XODailyLoginReward { day = 6, shortLabel = "+1 Bomb", detailText = "+25 Coins & +1 Board Bomb",    coins = 25, bombs = 1 },
+            new XODailyLoginReward { day = 7, shortLabel = "+200c",   detailText = "+200 Coins",                   coins = 200 }
+        };
+
+        private static string GetTodayUtcKey() => DateTime.UtcNow.ToString("yyyy-MM-dd");
+
+        public static bool CanClaimDailyLoginGift()
+        {
+            string lastDate = XOStorage.GetString("XO_Login_LastDate", "");
+            return lastDate != GetTodayUtcKey();
+        }
+
+        /// <summary>Returns 0..6 (Day 1..7) for the current streak day.</summary>
+        public static int GetActiveLoginDayIndex()
+        {
+            string today = GetTodayUtcKey();
+            string lastDate = XOStorage.GetString("XO_Login_LastDate", "");
+            int savedStreak = XOMath.Clamp(XOStorage.GetInt("XO_Login_Streak", 0), 0, 7);
+
+            if (lastDate == today)
+                return XOMath.Clamp(savedStreak - 1, 0, 6);
+
+            if (!string.IsNullOrEmpty(lastDate)
+                && DateTime.TryParseExact(lastDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime prevDate)
+                && DateTime.TryParseExact(today, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime curDate))
+            {
+                double diffDays = (curDate.Date - prevDate.Date).TotalDays;
+                if (diffDays >= 0.5 && diffDays <= 1.5 && savedStreak > 0)
+                    return savedStreak % 7;
+            }
+
+            return 0;
+        }
+
+        public static bool TryClaimDailyLoginGift(out XODailyLoginReward reward)
+        {
+            int idx = GetActiveLoginDayIndex();
+            reward = DailyLoginRewards[idx];
+            if (!CanClaimDailyLoginGift()) return false;
+
+            XOStorage.SetString("XO_Login_LastDate", GetTodayUtcKey());
+            XOStorage.SetInt("XO_Login_Streak", idx + 1);
+            XOStorage.Save();
+            return true;
+        }
     }
 }
 

@@ -62,8 +62,8 @@ namespace XOPlayable.Core
                     stage.objectiveHint = "Find the winning intersection between the row and diagonal!";
                     stage.maxPlayerMoves = 4;
                     AddX(1, -2); AddX(1, -1); AddX(1, 1);
-                    AddX(-1, -1); AddX(0, 0);
-                    AddO(1, -3); AddO(-2, -2); AddO(0, 1); AddO(-1, 1); AddO(2, 0);
+                    AddX(-1, 2); AddX(0, 1);
+                    AddO(1, -3); AddO(-2, -2); AddO(0, -1); AddO(-1, -1); AddO(2, 1);
                     break;
 
                 default:

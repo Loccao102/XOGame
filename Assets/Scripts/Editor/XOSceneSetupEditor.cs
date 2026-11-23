@@ -273,6 +273,7 @@ namespace XOPlayable.EditorTools
 
         private static bool BuildWebGLPlayableInternal(bool interactive)
         {
+            XOUIIconImporter.EnsureAllXOUIIconsImportedAsSprites();
             ApplyPlayableOptimizationSettings(showDialog: false);
             if (interactive)
                 EditorSceneManager.SaveOpenScenes();
@@ -614,6 +615,11 @@ pause";
                 }
             }
 
+            if (!html.Contains("youtube.com/game_api/v1") && html.Contains("</head>"))
+            {
+                html = html.Replace("</head>", "  <script src=\"https://www.youtube.com/game_api/v1\"></script>\n</head>");
+            }
+
             if (html.Contains("</head>"))
             {
                 if (html.Contains("<style>") && html.Contains("touch-action: none"))
@@ -631,6 +637,9 @@ pause";
             // Override hardcoded desktop resolution in Unity's JS template (960px / 600px)
             html = html.Replace("canvas.style.width = \"960px\";", "canvas.style.width = \"100%\";");
             html = html.Replace("canvas.style.height = \"600px\";", "canvas.style.height = \"100%\";");
+
+            // Enable automatic IndexedDB sync for PlayerPrefs persistence on YouTube Playables & Web Portals
+            html = html.Replace("// config.autoSyncPersistentDataPath = true;", "config.autoSyncPersistentDataPath = true;");
 
             // Inject local file:// protocol helper warning if opened directly
             string fileWarningJs = @"

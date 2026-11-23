@@ -28,6 +28,11 @@ namespace XOPlayable.Core
                 case CaroRelicType.SecondWind:
                 case CaroRelicType.WarDrum:
                 case CaroRelicType.EmberBrand:
+                case CaroRelicType.OverclockCoil:
+                case CaroRelicType.DominoGauntlet:
+                case CaroRelicType.PhantomBridge:
+                case CaroRelicType.CrossSigil:
+                case CaroRelicType.XBladeCrest:
                     return RelicArchetype.Attack;
 
                 case CaroRelicType.GuardianAegis:
@@ -38,6 +43,7 @@ namespace XOPlayable.Core
                 case CaroRelicType.CrownOfOmni:
                 case CaroRelicType.ChronoPocket:
                 case CaroRelicType.BulwarkIdol:
+                case CaroRelicType.BastionSquare:
                     return RelicArchetype.Defence;
 
                 case CaroRelicType.KnightStep:
@@ -47,6 +53,8 @@ namespace XOPlayable.Core
                 case CaroRelicType.Haggler:
                 case CaroRelicType.CursedCoin:
                 case CaroRelicType.MerchantCrown:
+                case CaroRelicType.MirrorPrism:
+                case CaroRelicType.BloodPact:
                     return RelicArchetype.Economy;
 
                 case CaroRelicType.MinePlanter:
@@ -54,6 +62,8 @@ namespace XOPlayable.Core
                 case CaroRelicType.FateDice:
                 case CaroRelicType.SiegeRam:
                 case CaroRelicType.CartographerEye:
+                case CaroRelicType.TorusRing:
+                case CaroRelicType.EncircleRing:
                     return RelicArchetype.Terrain;
 
                 default:
@@ -67,10 +77,10 @@ namespace XOPlayable.Core
         {
             switch (a)
             {
-                case RelicArchetype.Attack: return "+4 hands";
-                case RelicArchetype.Defence: return "bosses play 100 Elo weaker";
-                case RelicArchetype.Economy: return "+25% floor rewards";
-                case RelicArchetype.Terrain: return "+2 gold tiles each match";
+                case RelicArchetype.Attack: return "+4 hands & Fury Chain (forks blast 1 enemy stone)";
+                case RelicArchetype.Defence: return "Boss -100 Elo & Bastion Counter (blocking a 4 freezes a Boss cell)";
+                case RelicArchetype.Economy: return "+25% coins & Golden Interest (+1 hand per 200c, max +4)";
+                case RelicArchetype.Terrain: return "+2 gold tiles & Living Board (special tiles respawn a new tile)";
                 default: return "";
             }
         }
@@ -105,14 +115,22 @@ namespace XOPlayable.Core
             return delta;
         }
 
-        /// <summary>Floor reward change in percent: Economy set (+25), Merchant Crown (+10 per Economy relic), Cursed Coin (+50).</summary>
+        /// <summary>Floor reward change in percent: Economy set (+25), Merchant Crown (+10 per Economy relic), Cursed Coin (+50), Blood Pact (+100).</summary>
         public static int RewardPercent(Func<CaroRelicType, bool> has)
         {
             int economy = Count(has, RelicArchetype.Economy);
             int pct = economy >= SetSize ? 25 : 0;
             if (has(CaroRelicType.MerchantCrown)) pct += 10 * economy;
             if (has(CaroRelicType.CursedCoin)) pct += 50;
+            if (has(CaroRelicType.BloodPact)) pct += 100;
             return pct;
+        }
+
+        /// <summary>Economy 3/3 Golden Interest: +1 bonus hand per 200 coins held (capped at +4).</summary>
+        public static int GoldenInterestHands(Func<CaroRelicType, bool> has, int currentCoins)
+        {
+            if (currentCoins < 200 || !HasSet(has, RelicArchetype.Economy)) return 0;
+            return XOMath.Clamp(currentCoins / 200, 0, 4);
         }
 
         /// <summary>Gold tiles placed near the center at match start: Fate Dice (3), Cartographer's Eye (1 per Terrain relic), Terrain set (+2).</summary>

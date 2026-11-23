@@ -37,11 +37,12 @@ namespace XOPlayable.Core
         public static Tuning TuneForElo(int elo)
         {
             int level = XOMath.Clamp((elo - 1200) / 150, 0, 8);
+            bool maxPrecision = level >= 8;
             return new Tuning
             {
                 Level = level,
-                Breadth = 5 + level * 7 / 8,
-                ReplyBreadth = 4 + level / 2,
+                Breadth = maxPrecision ? 12 : 5 + level * 7 / 8,
+                ReplyBreadth = maxPrecision ? 8 : 4 + level / 2,
                 VcfDepth = 1 + level,
                 VcfBudget = 100 + 100 * level,
                 MoveNodes = 1500 + 1000 * level,
@@ -326,6 +327,54 @@ namespace XOPlayable.Core
             return (long)(attack * AttackWeight) + (long)(defense * DefenseWeight) + centerBonus + tile;
         }
 
+        /// <summary>
+        /// Fast, zero-blunder tactical AI for Classic/Strict Hard difficulty:
+        /// immediate win/block, quick 2-step own VCF, and full PatternScore fork/split-three evaluation.
+        /// Stronger than Normal's EvaluatePoint while staying fast for puzzles and below Boss(2000)'s 2-ply + ThreatSpace search.
+        /// </summary>
+        public static XOCellPos CalculateHardMove(XOCaroEngine e, XORandomStream rng, CellPiece me)
+        {
+            if (!IsSearchable(e)) return XOCellPos.Invalid;
+            CellPiece opp = (me == CellPiece.X) ? CellPiece.O : CellPiece.X;
+            List<XOCellPos> cands = XOHeuristicAI.GetCandidateCells(e, 2);
+            if (cands.Count == 0) return XOCellPos.Invalid;
+
+            foreach (XOCellPos c in cands)
+                if (e.WouldWinImmediatelyInternal(c.x, c.y, me)) return c;
+
+            foreach (XOCellPos c in cands)
+                if (e.WouldWinImmediatelyInternal(c.x, c.y, opp)) return c;
+
+            _moveNodes = 60;
+            _poolTop = 0;
+            if (HasVcf(e, me, opp, 2, 40, out XOCellPos vcfMove) && vcfMove.IsValid)
+                return vcfMove;
+
+            int center = e.BoardSize / 2;
+            XOCellPos best = cands[0];
+            long bestScore = long.MinValue;
+            foreach (XOCellPos c in cands)
+            {
+                long atk = PatternScore(e, c.x, c.y, me);
+                long def = PatternScore(e, c.x, c.y, opp);
+                int dist = XOMath.Abs(c.x - center) + XOMath.Abs(c.y - center);
+                long centerBonus = XOMath.Max(0, (e.BoardSize - dist) * 3);
+
+                long tile = 0;
+                SpecialTileType t = e.SpecialTiles[c.x, c.y];
+                if (t == SpecialTileType.ExtraTurnLightning || t == SpecialTileType.WarpPortal) tile = 3400;
+                else if (t == SpecialTileType.GoldBonus) tile = 750;
+
+                long score = (long)(atk * 1.42f) + (long)(def * 1.18f) + centerBonus + tile + (long)rng.Range(0f, 3f);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = c;
+                }
+            }
+            return best;
+        }
+
         /// <summary>Returns <see cref="XOCellPos.Invalid"/> when the search cannot decide; the caller then falls back to the heuristic.</summary>
         public static XOCellPos CalculateMove(XOCaroEngine e, XORandomStream rng, CellPiece me, int elo)
         {
@@ -423,7 +472,8 @@ namespace XOPlayable.Core
 
                 e.Board[m.x, m.y] = CellPiece.Empty;
 
-                value += (long)rng.Range(0f, 25f); // breaks deterministic lock-ups without changing tactical priorities
+                float tieJitter = tune.Blunder <= 0.001f ? 4f : 25f;
+                value += (long)rng.Range(0f, tieJitter); // breaks deterministic lock-ups without changing tactical priorities
                 evaluated.Add(new Scored { cell = m, order = value });
                 if (value > bestValue) { bestValue = value; best = m; }
             }

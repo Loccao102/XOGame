@@ -97,6 +97,9 @@ namespace XOPlayable.Core
         public readonly bool StrictBlockedFive;
         public readonly bool GrantedExtraTurn;
         public readonly MatchState ResultState;
+        public readonly CaroRelicType? TriggeredRelic;
+        public readonly XOCellPos SecondaryCell;
+        public readonly bool BossCoreShattered;
 
         /// <summary>Row where the piece landed (differs from clicked row in GravityDrop).</summary>
         public int Row => LandingCell.x;
@@ -107,6 +110,7 @@ namespace XOPlayable.Core
         public bool HasVanished => VanishedCell.IsValid;
         public bool HasBlastedPieces => BlastedPieces != null && BlastedPieces.Count > 0;
         public bool HasWinningLine => WinningLine != null && WinningLine.Count > 0;
+        public bool HasSecondaryCell => SecondaryCell.IsValid;
 
         public PlaceResult(
             bool placed,
@@ -125,7 +129,10 @@ namespace XOPlayable.Core
             bool completedNewWinLine,
             bool strictBlockedFive,
             bool grantedExtraTurn,
-            MatchState resultState)
+            MatchState resultState,
+            CaroRelicType? triggeredRelic = null,
+            XOCellPos? secondaryCell = null,
+            bool bossCoreShattered = false)
         {
             Placed = placed;
             LandingCell = landingCell;
@@ -144,6 +151,9 @@ namespace XOPlayable.Core
             StrictBlockedFive = strictBlockedFive;
             GrantedExtraTurn = grantedExtraTurn;
             ResultState = resultState;
+            TriggeredRelic = triggeredRelic;
+            SecondaryCell = secondaryCell ?? XOCellPos.Invalid;
+            BossCoreShattered = bossCoreShattered;
         }
 
         public static PlaceResult Rejected => new PlaceResult(

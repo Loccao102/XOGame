@@ -17,9 +17,12 @@ namespace XOPlayable.UI
         private Image _specialTileImage;
         private Image _pieceImage;
         private Image _hintOverlayImage;
+        private Image _shapeHintOverlayImage;
         private Image _lastMoveDotImage;
         private Image _freezeIconImage;
         private Text _freezeText;
+        private Image _bossCoreRingImage;
+        private Image _bossIntentRingImage;
 
         private CellPiece _currentPiece = CellPiece.Empty;
         private SpecialTileType _specialTile = SpecialTileType.None;
@@ -27,10 +30,13 @@ namespace XOPlayable.UI
         private bool _isLastMove;
         private bool _isWinningCell;
         private bool _isHintCell;
+        private bool _isShapeHint;
         private bool _isBombTargetMode;
         private bool _isSwapTargetMode;
         private bool _isVanishingNext;
         private int _gobbleSize;
+        private bool _isBossCore;
+        private BossIntentType _bossIntent = BossIntentType.None;
         private XOThemePalette _theme;
         private XOPieceSkin _pieceSkin;
 
@@ -82,22 +88,29 @@ namespace XOPlayable.UI
             _freezeIconImage.raycastTarget = false;
             _freezeIconImage.enabled = false;
 
-            // Freeze Turn Counter Text
-            GameObject freezeObj = new GameObject("FreezeLabel", typeof(RectTransform), typeof(Text));
+            // Freeze Turn Counter / Gobblet LV / Infinite FADE Text
+            GameObject freezeObj = new GameObject("FreezeLabel", typeof(RectTransform), typeof(Text), typeof(Outline));
             freezeObj.transform.SetParent(transform, false);
             RectTransform freezeRT = freezeObj.GetComponent<RectTransform>();
-            freezeRT.anchorMin = new Vector2(0.55f, 0f);
-            freezeRT.anchorMax = new Vector2(0.95f, 0.45f);
+            freezeRT.anchorMin = new Vector2(0.08f, 0.04f);
+            freezeRT.anchorMax = new Vector2(0.94f, 0.42f);
             freezeRT.offsetMin = Vector2.zero;
             freezeRT.offsetMax = Vector2.zero;
             _freezeText = freezeObj.GetComponent<Text>();
             _freezeText.font = font;
-            _freezeText.fontSize = 18;
-            _freezeText.fontStyle = FontStyle.Bold;
+            _freezeText.fontSize = 20;
+            _freezeText.fontStyle = FontStyle.Normal;
             _freezeText.alignment = TextAnchor.LowerRight;
-            _freezeText.color = Color.white;
+            _freezeText.resizeTextForBestFit = true;
+            _freezeText.resizeTextMinSize = 12;
+            _freezeText.resizeTextMaxSize = 22;
+            _freezeText.color = Color.black;
             _freezeText.raycastTarget = false;
             _freezeText.enabled = false;
+
+            Outline freezeOutline = freezeObj.GetComponent<Outline>();
+            freezeOutline.effectColor = new Color(1f, 1f, 1f, 0.85f);
+            freezeOutline.effectDistance = new Vector2(1.2f, -1.2f);
 
             // Hint Target Ring
             GameObject hintObj = new GameObject("HintRing", typeof(RectTransform), typeof(Image));
@@ -112,6 +125,20 @@ namespace XOPlayable.UI
             _hintOverlayImage.raycastTarget = false;
             _hintOverlayImage.enabled = false;
 
+            // Tower 2.0 Subtle Shape-Completion Hint Ring
+            GameObject shapeHintObj = new GameObject("ShapeHintRing", typeof(RectTransform), typeof(Image));
+            shapeHintObj.transform.SetParent(transform, false);
+            RectTransform shapeHintRT = shapeHintObj.GetComponent<RectTransform>();
+            shapeHintRT.anchorMin = new Vector2(0.08f, 0.08f);
+            shapeHintRT.anchorMax = new Vector2(0.92f, 0.92f);
+            shapeHintRT.offsetMin = Vector2.zero;
+            shapeHintRT.offsetMax = Vector2.zero;
+            _shapeHintOverlayImage = shapeHintObj.GetComponent<Image>();
+            _shapeHintOverlayImage.sprite = XOProceduralAssets.HintTargetSprite;
+            _shapeHintOverlayImage.color = new Color(XOUIColors.Amber400.r, XOUIColors.Amber400.g, XOUIColors.Amber400.b, 0.72f);
+            _shapeHintOverlayImage.raycastTarget = false;
+            _shapeHintOverlayImage.enabled = false;
+
             // Last Move Corner Dot
             GameObject dotObj = new GameObject("LastMoveDot", typeof(RectTransform), typeof(Image));
             dotObj.transform.SetParent(transform, false);
@@ -124,6 +151,34 @@ namespace XOPlayable.UI
             _lastMoveDotImage.sprite = XOProceduralAssets.CircleSprite;
             _lastMoveDotImage.raycastTarget = false;
             _lastMoveDotImage.enabled = false;
+
+            // Boss Core Weakpoint Halo (Caro x Go surround target)
+            GameObject coreObj = new GameObject("BossCoreRing", typeof(RectTransform), typeof(Image));
+            coreObj.transform.SetParent(transform, false);
+            RectTransform coreRT = coreObj.GetComponent<RectTransform>();
+            coreRT.anchorMin = new Vector2(0.03f, 0.03f);
+            coreRT.anchorMax = new Vector2(0.97f, 0.97f);
+            coreRT.offsetMin = Vector2.zero;
+            coreRT.offsetMax = Vector2.zero;
+            _bossCoreRingImage = coreObj.GetComponent<Image>();
+            _bossCoreRingImage.sprite = XOProceduralAssets.HintTargetSprite;
+            _bossCoreRingImage.color = XOUIColors.Violet600;
+            _bossCoreRingImage.raycastTarget = false;
+            _bossCoreRingImage.enabled = false;
+
+            // 1-Turn Boss Intent Telegraph Crosshair
+            GameObject intentObj = new GameObject("BossIntentRing", typeof(RectTransform), typeof(Image));
+            intentObj.transform.SetParent(transform, false);
+            RectTransform intentRT = intentObj.GetComponent<RectTransform>();
+            intentRT.anchorMin = new Vector2(0.04f, 0.04f);
+            intentRT.anchorMax = new Vector2(0.96f, 0.96f);
+            intentRT.offsetMin = Vector2.zero;
+            intentRT.offsetMax = Vector2.zero;
+            _bossIntentRingImage = intentObj.GetComponent<Image>();
+            _bossIntentRingImage.sprite = XOProceduralAssets.HintTargetSprite;
+            _bossIntentRingImage.color = XOUIColors.Red500;
+            _bossIntentRingImage.raycastTarget = false;
+            _bossIntentRingImage.enabled = false;
 
             _button.onClick.RemoveAllListeners();
             _button.onClick.AddListener(() => onCellClicked?.Invoke(Row, Col));
@@ -142,7 +197,9 @@ namespace XOPlayable.UI
             bool isSwapTargetMode,
             bool isVanishingNext = false,
             int gobbleSize = 0,
-            bool animatePop = false)
+            bool animatePop = false,
+            bool isBossCore = false,
+            BossIntentType bossIntent = BossIntentType.None)
         {
             _currentPiece = piece;
             _specialTile = specialTile;
@@ -152,10 +209,13 @@ namespace XOPlayable.UI
             _isLastMove = isLastMove;
             _isWinningCell = isWinCell;
             _isHintCell = isHint;
+            _isShapeHint = false;
             _isBombTargetMode = isBombTargetMode;
             _isSwapTargetMode = isSwapTargetMode;
             _isVanishingNext = isVanishingNext;
             _gobbleSize = gobbleSize;
+            _isBossCore = isBossCore;
+            _bossIntent = bossIntent;
 
             RefreshVisuals();
 
@@ -184,6 +244,17 @@ namespace XOPlayable.UI
             if (_isWinningCell)
             {
                 _bgImage.color = _theme.cellWinHighlightColor.ToUnityColor();
+            }
+            else if (_isBossCore && _currentPiece == CellPiece.O)
+            {
+                _bgImage.color = Color.Lerp(baseCellColor, XOUIColors.Violet600, 0.48f);
+            }
+            else if (_bossIntent != BossIntentType.None)
+            {
+                Color intentTint = _bossIntent == BossIntentType.FreezeCell
+                    ? XOUIColors.Sky400
+                    : (_bossIntent == BossIntentType.FlameBomb ? XOUIColors.Red500 : XOUIColors.Amber500);
+                _bgImage.color = Color.Lerp(baseCellColor, intentTint, 0.38f);
             }
             else if (_specialTile == SpecialTileType.RockObstacle && _currentPiece == CellPiece.Empty)
             {
@@ -230,6 +301,10 @@ namespace XOPlayable.UI
             {
                 _bgImage.color = Color.Lerp(baseCellColor, XOUIColors.Purple500, 0.26f);
             }
+            else if (_isShapeHint && _currentPiece == CellPiece.Empty && _frozenTurns <= 0)
+            {
+                _bgImage.color = Color.Lerp(baseCellColor, XOUIColors.Amber400, 0.20f);
+            }
             else
             {
                 _bgImage.color = baseCellColor;
@@ -273,17 +348,47 @@ namespace XOPlayable.UI
                 {
                     _freezeText.enabled = true;
                     _freezeText.text = "FADE";
-                    _freezeText.color = XOUIColors.Yellow300;
+                    _freezeText.color = Color.black;
                 }
                 else if (_gobbleSize >= 1 && _currentPiece != CellPiece.Empty)
                 {
                     _freezeText.enabled = true;
                     _freezeText.text = (_gobbleSize >= 3) ? "LV.3*" : $"LV.{_gobbleSize}";
-                    _freezeText.color = (_gobbleSize >= 3) ? XOUIColors.Amber400 : XOUIColors.Slate200;
+                    _freezeText.color = Color.black;
+                }
+                else if (_isBossCore && _currentPiece == CellPiece.O)
+                {
+                    _freezeText.enabled = true;
+                    _freezeText.text = "CORE";
+                    _freezeText.color = XOUIColors.Violet800;
+                }
+                else if (_bossIntent != BossIntentType.None)
+                {
+                    _freezeText.enabled = true;
+                    _freezeText.text = _bossIntent == BossIntentType.FreezeCell ? "ICE 1"
+                        : (_bossIntent == BossIntentType.FlameBomb ? "BOMB 1" : "ROCK 1");
+                    _freezeText.color = _bossIntent == BossIntentType.FreezeCell ? XOUIColors.Sky600 : XOUIColors.Red600;
                 }
                 else
                 {
                     _freezeText.enabled = false;
+                }
+            }
+
+            // Boss Core & Boss Intent Rings
+            if (_bossCoreRingImage != null)
+            {
+                _bossCoreRingImage.enabled = _isBossCore && _currentPiece == CellPiece.O;
+                if (_bossCoreRingImage.enabled) _bossCoreRingImage.color = XOUIColors.Violet600;
+            }
+            if (_bossIntentRingImage != null)
+            {
+                _bossIntentRingImage.enabled = _bossIntent != BossIntentType.None;
+                if (_bossIntentRingImage.enabled)
+                {
+                    _bossIntentRingImage.color = _bossIntent == BossIntentType.FreezeCell
+                        ? XOUIColors.Sky500
+                        : (_bossIntent == BossIntentType.FlameBomb ? XOUIColors.Red500 : XOUIColors.Amber500);
                 }
             }
 
@@ -299,17 +404,8 @@ namespace XOPlayable.UI
                 bool isX = (_currentPiece == CellPiece.X);
                 _pieceImage.sprite = XOProceduralAssets.GetPieceSkinSprite(skinId, isX);
 
-                if (skinId == "classic_xo")
-                {
-                    if (isX)
-                        _pieceImage.color = _isWinningCell ? XOUIColors.Slate900 : _theme.xColor.ToUnityColor();
-                    else
-                        _pieceImage.color = _isWinningCell ? XOUIColors.Red900 : _theme.oColor.ToUnityColor();
-                }
-                else
-                {
-                    _pieceImage.color = Color.white;
-                }
+                // Both theme-styled 3D classic X/O sprites and custom sticker skins are rendered in full vivid color.
+                _pieceImage.color = Color.white;
             }
 
             // Last Move Dot
@@ -325,10 +421,52 @@ namespace XOPlayable.UI
             {
                 _hintOverlayImage.color = _theme.goldAdColor.ToUnityColor();
             }
+
+            // Tower 2.0 Subtle Shape-Completion Ring
+            UpdateShapeHintOverlay();
+        }
+
+        /// <summary>Toggles the subtle golden/amber Tower 2.0 shape-completion highlight on an empty playable cell.</summary>
+        public void SetShapeHint(bool active)
+        {
+            if (_isShapeHint == active) return;
+            _isShapeHint = active;
+            RefreshVisuals();
+        }
+
+        private void UpdateShapeHintOverlay()
+        {
+            if (_shapeHintOverlayImage == null) return;
+            bool show = _isShapeHint && _currentPiece == CellPiece.Empty && _frozenTurns <= 0 && !_isHintCell && _bossIntent == BossIntentType.None;
+            _shapeHintOverlayImage.enabled = show;
+            if (show)
+            {
+                _shapeHintOverlayImage.color = new Color(XOUIColors.Amber400.r, XOUIColors.Amber400.g, XOUIColors.Amber400.b, 0.72f);
+                _shapeHintOverlayImage.rectTransform.localScale = Vector3.one;
+            }
         }
 
         private void Update()
         {
+            if (_isShapeHint && _shapeHintOverlayImage != null && _shapeHintOverlayImage.enabled)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.5f + (Row + Col) * 0.4f);
+                float pulse = 0.90f + 0.10f * wave;
+                _shapeHintOverlayImage.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+                _shapeHintOverlayImage.color = new Color(XOUIColors.Amber400.r, XOUIColors.Amber400.g, XOUIColors.Amber400.b, 0.42f + 0.36f * wave);
+            }
+            if (_isBossCore && _bossCoreRingImage != null && _bossCoreRingImage.enabled)
+            {
+                float pulse = 0.90f + 0.14f * Mathf.Sin(Time.unscaledTime * 5.5f);
+                _bossCoreRingImage.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+                _bossCoreRingImage.rectTransform.Rotate(0f, 0f, 38f * Time.unscaledDeltaTime);
+            }
+            if (_bossIntent != BossIntentType.None && _bossIntentRingImage != null && _bossIntentRingImage.enabled)
+            {
+                float pulse = 0.86f + 0.18f * Mathf.Sin(Time.unscaledTime * 9f);
+                _bossIntentRingImage.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+                _bossIntentRingImage.rectTransform.Rotate(0f, 0f, -65f * Time.unscaledDeltaTime);
+            }
             if (_isHintCell && _hintOverlayImage != null && _hintOverlayImage.enabled)
             {
                 float pulse = 0.88f + 0.16f * Mathf.Sin(Time.unscaledTime * 7f);

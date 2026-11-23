@@ -17,7 +17,7 @@ namespace XOPlayable.UI
         public static XOGameController Instance { get; private set; }
 
         [Header("Default Match Settings")]
-        public int currentBoardSize = 15;
+        public int currentBoardSize = 10;
         public int winLength = 5;
         public XOVariantRule currentVariant = XOVariantRule.ClassicCaro;
         public GameMode currentGameMode = GameMode.VsAI;
@@ -29,6 +29,7 @@ namespace XOPlayable.UI
         public bool enableHaptics = true;
         public bool enableLiveMatchmaking = true;
         public bool showStoreInstallButton = true;
+        public bool enableTower2Preview = false;
 
         /// <summary>Optional resolution override used by automated multi-resolution QA tools.</summary>
         public Vector2Int? DebugScreenSizeOverride { get; set; }
@@ -42,6 +43,7 @@ namespace XOPlayable.UI
         private Font _uiFont;
 
         private CanvasScaler _canvasScaler;
+        private Transform _canvasTransform;
         private Image _backgroundTopImg;
         private Image _backgroundGridImg;
         private Image _backgroundBottomImg;
@@ -53,17 +55,26 @@ namespace XOPlayable.UI
         private XOResponsiveLayoutService _layout;
 
         private XOModeSelectModal _modeModal;
+        private XOSettingsModal _settingsModal;
+        private XORelicLibraryModal _relicLibraryModal;
         private XOTowerModal _towerModal;
         private XORelicInfoPopup _relicInfoPopup;
         private XOCaravanModal _caravanModal;
         private XOThemeShopModal _themeShopModal;
         private XOLeaderboardModal _leaderboardModal;
         private XOLuckyWheelModal _luckyWheelModal;
+        private XOGuideModal _guideModal;
         private XOResultModalsPresenter _resultModals;
         private XOTacticalSkillsController _skills;
         private XOMatchOutcomeService _outcomes;
         private XOMatchSessionController _matchSession;
         private bool _returnToResultAfterCaravan;
+
+        // Preserves Normal/Basic mode settings whenever the player enters Tower so Home ALWAYS keeps its green Play button.
+        private GameMode _savedNormalMode = GameMode.VsAI;
+        private XOVariantRule _savedNormalVariant = XOVariantRule.ClassicCaro;
+        private int _savedNormalBoardSize = 10;
+        private AIDifficulty _savedNormalDifficulty = AIDifficulty.Normal;
 
         public int Coins
         {
@@ -125,14 +136,23 @@ namespace XOPlayable.UI
 
             _uiFont = XOUIBuilder.LoadDefaultFont();
             _store = new XOGameStateStore();
+            _store.ShowTower2 = enableTower2Preview;
             _store.OnEconomyChanged += RefreshHeaderAndProgressionUI;
 
             _audio = new XOAudioManager();
             _audio.Initialize(gameObject, enableAmbientBgm);
 
             EnsureEventSystemAndCamera();
-            Transform canvasTransform = BuildRootCanvasAndBackgrounds();
-            BuildPresentersAndModals(canvasTransform);
+            XOThemePalette initialTheme = _store.ActiveTheme;
+            XOProceduralAssets.SetActiveThemeStyle(
+                initialTheme.uiStyle,
+                initialTheme.xColor.ToUnityColor(),
+                initialTheme.xGlowColor.ToUnityColor(),
+                initialTheme.oColor.ToUnityColor(),
+                initialTheme.oGlowColor.ToUnityColor());
+
+            _canvasTransform = BuildRootCanvasAndBackgrounds();
+            BuildPresentersAndModals(_canvasTransform);
 
             ApplyThemeToAllUI();
             SetScreenState(ScreenState.Lobby);
@@ -140,6 +160,10 @@ namespace XOPlayable.UI
 
         private void Update()
         {
+            if (Input.GetMouseButtonDown(0))
+            {
+                _audio?.EnsureBgmPlaying();
+            }
             _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize);
             bool isAdShowing = XOPlayableAdsBridge.Instance != null && XOPlayableAdsBridge.Instance.IsShowingAd;
             if (CurrentScreen == ScreenState.Battle && !_modalState.IsAnyOpen && !isAdShowing)
@@ -157,6 +181,11 @@ namespace XOPlayable.UI
                 Camera cam = camObj.AddComponent<Camera>();
                 cam.orthographic = true;
                 cam.clearFlags = CameraClearFlags.SolidColor;
+            }
+
+            if (FindFirstObjectByType<AudioListener>() == null && Camera.main != null)
+            {
+                Camera.main.gameObject.AddComponent<AudioListener>();
             }
 
             if (FindFirstObjectByType<EventSystem>() == null)
@@ -224,18 +253,25 @@ namespace XOPlayable.UI
                 onPlayNow: () =>
                 {
                     PlaySfx("click");
+                    RestoreNormalModeIfTower();
                     SetScreenState(ScreenState.Battle);
                     StartNewMatch(currentBoardSize);
                 },
-                onOpenModeSelect: () => _modeModal.Open(currentGameMode, currentVariant, currentBoardSize, currentDifficulty),
+                onOpenModeSelect: OpenModeSelectModal,
                 onOpenTower: OpenTowerModal,
                 onOpenShop: () => _themeShopModal.Open(),
                 onOpenLeaderboard: () => _leaderboardModal.Open(currentGameMode),
                 onOpenLuckyWheel: () => _luckyWheelModal.Open(),
                 onChestClicked: () => _skills.OnChestClicked(),
-                onFreeCoinsClicked: () => _skills.OnFreeCoinsClicked());
+                onFreeCoinsClicked: () => _skills.OnFreeCoinsClicked(),
+                onOpenSettings: OpenSettingsModal,
+                onOpenTower2: OpenTower2Modal);
 
-            RectTransform headerRT = _lobby.BuildSharedHeader(canvasTransform, showStoreInstallButton, ReturnToLobby);
+            RectTransform headerRT = _lobby.BuildSharedHeader(
+                canvasTransform,
+                showStoreInstallButton,
+                ReturnToLobby,
+                onOpenGuide: () => _guideModal?.Open((currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2) ? 1 : 0));
             _lobby.Build(canvasTransform);
 
             _battle = new XOBattlePresenter(
@@ -244,21 +280,54 @@ namespace XOPlayable.UI
                 _engine,
                 onCellClicked: (r, c) => _matchSession.OnBoardCellClicked(r, c),
                 onHomeClicked: ReturnToLobby,
-                onModeQuickClicked: () => _modeModal.Open(currentGameMode, currentVariant, currentBoardSize, currentDifficulty),
+                onModeQuickClicked: () =>
+                {
+                    if (currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2) OpenRelicLibraryModal();
+                    else OpenModeSelectModal();
+                },
                 onHintClicked: () => _skills.OnHintClicked(),
                 onUndoClicked: () => _skills.OnUndoClicked(),
                 onBombClicked: () => _skills.OnBombClicked(),
                 onFreezeClicked: () => _skills.OnFreezeClicked(),
                 onSwapClicked: () => _skills.OnSwapClicked(),
-                onResetClicked: () => { PlaySfx("click"); StartNewMatch(currentBoardSize); });
+                onResetClicked: () => { PlaySfx("click"); StartNewMatch(currentBoardSize); },
+                onSettingsClicked: OpenSettingsModal);
 
             _battle.Build(canvasTransform);
             _battle.SetRelicClickHandler((relic, isDisabled) =>
-                _relicInfoPopup?.Show(
-                    relic,
-                    isDisabled ? "Disabled on this floor by The Arm" : "Active on this floor",
-                    isDisabled ? XOProceduralAssets.ColCoral : XOUIColors.Emerald600));
+            {
+                string status;
+                Color statusCol;
+                if (isDisabled)
+                {
+                    status = "Disabled on this floor by The Arm";
+                    statusCol = XOProceduralAssets.ColCoral;
+                }
+                else if (XORoguelikeRunManager.IsRelicUsedThisMatch(relic.type))
+                {
+                    status = "Already triggered on this floor (resets next floor)";
+                    statusCol = XOProceduralAssets.ColMuted;
+                }
+                else if (relic.type == CaroRelicType.ChronoPocket)
+                {
+                    int maxUndos = XORoguelikeRunManager.IsMirroredByPrism(CaroRelicType.ChronoPocket) ? 4 : 2;
+                    status = $"Active · Free Undos remaining this floor: {XORoguelikeRunManager.FreeUndosRemainingThisMatch}/{maxUndos}";
+                    statusCol = XOUIColors.Emerald600;
+                }
+                else if (relic.type == CaroRelicType.EmberBrand)
+                {
+                    status = $"Active · Accumulated bonus: +{XORoguelikeRunManager.EmberGrowth} hands";
+                    statusCol = XOUIColors.Emerald600;
+                }
+                else
+                {
+                    status = "Active on this floor";
+                    statusCol = XOUIColors.Emerald600;
+                }
+                _relicInfoPopup?.Show(relic, status, statusCol);
+            });
             _effects.BindBoardVisuals(_battle.BoardOuterFrameRT, _battle.BoardGridContainerRT);
+            _effects.BindHudAnchors(_battle.GetRelicChipRT, () => _lobby.CoinChipRT);
             _fxOverlayRT.SetAsLastSibling();
 
             _modeModal = new XOModeSelectModal(_uiFont, PlaySfx, (mode, variant, size, diff) =>
@@ -266,17 +335,45 @@ namespace XOPlayable.UI
                 currentGameMode = mode;
                 currentVariant = variant;
                 currentBoardSize = size;
+                winLength = XOCaroEngine.GetDefaultWinLength(variant, size);
                 currentDifficulty = diff;
+                SaveCurrentNormalMode();
                 SetScreenState(ScreenState.Battle);
                 StartNewMatch(currentBoardSize);
             });
             _modeModal.Build(canvasTransform);
 
-            _towerModal = new XOTowerModal(_uiFont, PlaySfx, StartTowerMatch, OpenCaravanDraftModal);
-            _towerModal.Build(canvasTransform);
+            _settingsModal = new XOSettingsModal(_uiFont, _audio, _store, PlaySfx, (mode, size, diff, playerFirst, changed) =>
+            {
+                bool sizeChanged = size != currentBoardSize;
+                currentGameMode = mode;
+                bool isFixedSizeVariant = currentVariant == XOVariantRule.Infinite3x3
+                    || currentVariant == XOVariantRule.GravityDrop
+                    || currentVariant == XOVariantRule.GobbletStack;
+                if (sizeChanged && isFixedSizeVariant)
+                    currentVariant = XOVariantRule.ClassicCaro;
+                currentBoardSize = size;
+                winLength = XOCaroEngine.GetDefaultWinLength(currentVariant, currentBoardSize);
+                currentDifficulty = diff;
+                SaveCurrentNormalMode();
+                _lobby?.RefreshHeaderSoundIcon();
+                RefreshHeaderAndProgressionUI();
+                _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize, force: true);
+                if (CurrentScreen == ScreenState.Battle && changed)
+                {
+                    StartNewMatch(currentBoardSize);
+                }
+            });
+            _settingsModal.Build(canvasTransform);
 
             _relicInfoPopup = new XORelicInfoPopup(_uiFont, PlaySfx);
             _relicInfoPopup.Build(canvasTransform);
+
+            _relicLibraryModal = new XORelicLibraryModal(_uiFont, PlaySfx, _relicInfoPopup);
+            _relicLibraryModal.Build(canvasTransform);
+
+            _towerModal = new XOTowerModal(_uiFont, PlaySfx, StartTowerMatch, OpenCaravanDraftModal, OpenRelicLibraryModal, _relicInfoPopup, _store);
+            _towerModal.Build(canvasTransform);
 
             _caravanModal = new XOCaravanModal(
                 _uiFont,
@@ -286,7 +383,8 @@ namespace XOPlayable.UI
                 RefreshHeaderAndProgressionUI,
                 StartNextTowerFloor,
                 _relicInfoPopup,
-                HandleCaravanDismissed);
+                HandleCaravanDismissed,
+                OpenRelicLibraryModal);
             _caravanModal.Build(canvasTransform);
 
             _themeShopModal = new XOThemeShopModal(
@@ -325,6 +423,9 @@ namespace XOPlayable.UI
                 () => enableHaptics);
             _luckyWheelModal.Build(canvasTransform);
 
+            _guideModal = new XOGuideModal(_uiFont, PlaySfx);
+            _guideModal.Build(canvasTransform);
+
             _resultModals = new XOResultModalsPresenter(
                 _uiFont,
                 _store,
@@ -333,9 +434,10 @@ namespace XOPlayable.UI
                 onDeclineRevive: () => { _store.ScoreO++; _outcomes.ProcessPlayerDefeatConsequences(); },
                 onPlayAgainOrNext: () =>
                 {
-                    if (currentGameMode == GameMode.TowerClimb && _engine.State == MatchState.XWon)
+                    bool isTowerAny = currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2;
+                    if (isTowerAny && _engine.State == MatchState.XWon)
                         StartNextTowerFloor();
-                    else if (currentGameMode == GameMode.TowerClimb && !XORoguelikeRunManager.IsRunActive)
+                    else if (isTowerAny && !XORoguelikeRunManager.IsRunActive)
                     {
                         XORoguelikeRunManager.StartNewRun();
                         StartTowerMatch(1);
@@ -390,12 +492,15 @@ namespace XOPlayable.UI
             GameObject[] modalRoots =
             {
                 _modeModal.RootObj,
+                _settingsModal.RootObj,
+                _relicLibraryModal.RootObj,
                 _towerModal.RootObj,
                 _caravanModal.RootObj,
                 _relicInfoPopup.RootObj,
                 _themeShopModal.RootObj,
                 _leaderboardModal.RootObj,
                 _luckyWheelModal.RootObj,
+                _guideModal.RootObj,
                 _resultModals.ReviveModalRoot,
                 _resultModals.ResultModalRoot
             };
@@ -405,19 +510,34 @@ namespace XOPlayable.UI
             }
 
             XOPlayableAdsBridge.Instance?.BuildAdOverlayUI(canvasTransform, _uiFont);
+            RectTransform adCardRT = XOPlayableAdsBridge.Instance?.AdCardRT;
+            if (adCardRT != null && adCardRT.parent != null)
+            {
+                XOModalTracker adTracker = adCardRT.parent.gameObject.GetComponent<XOModalTracker>();
+                if (adTracker == null) adTracker = adCardRT.parent.gameObject.AddComponent<XOModalTracker>();
+                adTracker.SetCard(adCardRT);
+                adTracker.Bind(_modalState);
+            }
 
             _layout = new XOResponsiveLayoutService(_canvasScaler, headerRT, _lobby, _battle);
+            // Native 1.0x ergonomic targets for BOTH PC Landscape (wide spacious sheets + focused compact dialogs)
+            // and Mobile Portrait (full-height sheets + centered floating dialog cards).
             _layout.RegisterModalCards(
-                (_modeModal.CardRT, new Vector2(880f, 860f)),
-                (_towerModal.CardRT, new Vector2(920f, 920f)),
-                (_caravanModal.CardRT, new Vector2(920f, 880f)),
-                (_relicInfoPopup.CardRT, new Vector2(560f, 430f)),
-                (_themeShopModal.CardRT, new Vector2(940f, 920f)),
-                (_leaderboardModal.CardRT, new Vector2(960f, 940f)),
-                (_luckyWheelModal.CardRT, new Vector2(720f, 680f)),
-                (_resultModals.ReviveCardRT, new Vector2(680f, 520f)),
-                (_resultModals.ResultCardRT, new Vector2(720f, 700f)),
-                (XOPlayableAdsBridge.Instance?.AdCardRT, new Vector2(720f, 520f)));
+                (_modeModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1780f)),
+                (_settingsModal.CardRT, new Vector2(760f, 680f), new Vector2(920f, 800f)),
+                (_relicLibraryModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1780f)),
+                (_towerModal.CardRT, new Vector2(1060f, 1240f), new Vector2(1000f, 1480f)),
+                (_caravanModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1760f)),
+                (_relicInfoPopup.CardRT, new Vector2(820f, 700f), new Vector2(920f, 740f)),
+                (_themeShopModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1520f)),
+                (_leaderboardModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1800f)),
+                (_luckyWheelModal.CardRT, new Vector2(980f, 960f), new Vector2(1000f, 1700f)),
+                (_guideModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1780f)),
+                (_resultModals.ReviveCardRT, new Vector2(720f, 610f), new Vector2(880f, 610f)),
+                (_resultModals.ResultCardRT, new Vector2(700f, 740f), new Vector2(880f, 770f)),
+                (XOPlayableAdsBridge.Instance?.AdCardRT, new Vector2(680f, 540f), new Vector2(880f, 580f)));
+            _resultModals.SetModalResizeCallback(_layout.UpdateModalTargetSize);
+            _relicInfoPopup.SetModalResizeCallback(_layout.UpdateModalTargetSize);
         }
 
         public void SetScreenState(ScreenState state)
@@ -425,6 +545,8 @@ namespace XOPlayable.UI
             CurrentScreen = state;
             if (_lobby?.RootObj != null) _lobby.RootObj.SetActive(state == ScreenState.Lobby);
             if (_battle?.RootObj != null) _battle.RootObj.SetActive(state == ScreenState.Battle);
+            _lobby?.SetBattleMode(state == ScreenState.Battle);
+            _battle?.ClosePowersDrawer();
             RefreshHeaderAndProgressionUI();
             _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize, force: true);
         }
@@ -436,12 +558,54 @@ namespace XOPlayable.UI
             _matchSession?.StopActiveRoutines();
             _effects?.ClearTransientEffects();
             _effects?.HideBotChatBubble();
+            RestoreNormalModeIfTower();
             SetScreenState(ScreenState.Lobby);
         }
+
+        private void SaveCurrentNormalMode()
+        {
+            if (currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2) return;
+            _savedNormalMode = currentGameMode;
+            _savedNormalVariant = currentVariant;
+            _savedNormalBoardSize = currentBoardSize;
+            _savedNormalDifficulty = currentDifficulty;
+        }
+
+        private void RestoreNormalModeIfTower()
+        {
+            if (currentGameMode != GameMode.TowerClimb && currentGameMode != GameMode.Tower2) return;
+            currentGameMode = _savedNormalMode;
+            currentVariant = _savedNormalVariant;
+            currentBoardSize = _savedNormalBoardSize;
+            currentDifficulty = _savedNormalDifficulty;
+            winLength = XOCaroEngine.GetDefaultWinLength(currentVariant, currentBoardSize);
+        }
+
+        public void OpenModeSelectModal()
+        {
+            RestoreNormalModeIfTower();
+            _modeModal?.Open(currentGameMode, currentVariant, currentBoardSize, currentDifficulty);
+        }
+
+        public void OpenSettingsModal()
+        {
+            RestoreNormalModeIfTower();
+            _settingsModal?.Open(currentGameMode, currentBoardSize, currentDifficulty, CurrentScreen == ScreenState.Battle);
+        }
+
+        public void OpenRelicLibraryModal() => _relicLibraryModal?.Open();
 
         public void OpenTowerModal()
         {
             _returnToResultAfterCaravan = false;
+            XORoguelikeRunManager.IsTower2Mode = false;
+            _towerModal?.Open();
+        }
+
+        public void OpenTower2Modal()
+        {
+            _returnToResultAfterCaravan = false;
+            XORoguelikeRunManager.IsTower2Mode = true;
             _towerModal?.Open();
         }
 
@@ -452,7 +616,8 @@ namespace XOPlayable.UI
         {
             if (!_returnToResultAfterCaravan) return;
             _returnToResultAfterCaravan = false;
-            if (CurrentScreen == ScreenState.Battle && currentGameMode == GameMode.TowerClimb && _engine.State != MatchState.Playing)
+            bool isTowerAny = currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2;
+            if (CurrentScreen == ScreenState.Battle && isTowerAny && _engine.State != MatchState.Playing)
             {
                 _resultModals?.ResultModalRoot?.SetActive(true);
             }
@@ -462,11 +627,12 @@ namespace XOPlayable.UI
         {
             PlaySfx("click");
             _returnToResultAfterCaravan = false;
+            SaveCurrentNormalMode();
             if (!XORoguelikeRunManager.IsRunActive) XORoguelikeRunManager.StartNewRun();
             XORoguelikeRunManager.CurrentFloor = Mathf.Clamp(floorNumber, 1, XORoguelikeCatalog.FloorCount);
             TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
 
-            currentGameMode = GameMode.TowerClimb;
+            currentGameMode = XORoguelikeRunManager.IsTower2Mode ? GameMode.Tower2 : GameMode.TowerClimb;
             currentBoardSize = blind.boardSize;
             currentVariant = blind.variantRule;
             currentDifficulty = blind.difficulty;
@@ -502,6 +668,14 @@ namespace XOPlayable.UI
         public void ApplyThemeToAllUI()
         {
             XOThemePalette theme = _store.ActiveTheme;
+            XOProceduralAssets.SetActiveThemeStyle(
+                theme.uiStyle,
+                theme.xColor.ToUnityColor(),
+                theme.xGlowColor.ToUnityColor(),
+                theme.oColor.ToUnityColor(),
+                theme.oGlowColor.ToUnityColor());
+            XOUIBuilder.RefreshThemeSpritesOnHierarchy(_canvasTransform);
+
             Color bgTop = theme.backgroundTop.ToUnityColor();
             if (Camera.main != null) Camera.main.backgroundColor = bgTop;
             if (_backgroundTopImg != null) _backgroundTopImg.color = bgTop;
@@ -509,7 +683,13 @@ namespace XOPlayable.UI
             if (_backgroundGridImg != null)
             {
                 Color grid = theme.secondaryTextColor.ToUnityColor();
-                grid.a = 0.09f;
+                grid.a = theme.uiStyle switch
+                {
+                    XOUIThemeStyle.CartoonSticker  => 0.085f,
+                    XOUIThemeStyle.WoodenToybox    => 0.045f,
+                    XOUIThemeStyle.MarshmallowClay => 0.050f,
+                    _                              => 0.055f
+                };
                 _backgroundGridImg.color = grid;
             }
 

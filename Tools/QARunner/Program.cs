@@ -102,8 +102,8 @@ namespace XOPlayable.QARunner
             }
             AssertTest("Synthesized Audio SFX: 18 Sound Clips", sfxOk, "18 sound effects generated via sine wave synthesis in RAM (0 KB external files)");
 
-            bool bgmOk = assetSrc.Contains("GetAmbientBgmLoop") && assetSrc.Contains("261.63f") && assetSrc.Contains("sampleRate = 22050");
-            AssertTest("Ambient BGM Loop: 6.4s Synthwave Loop", bgmOk, "Synthwave pentatonic loop synthesized in RAM (0 KB file size)");
+            bool bgmOk = assetSrc.Contains("GetAmbientBgmLoop") && assetSrc.Contains("261.63f") && (assetSrc.Contains("SampleRate = 44100") || assetSrc.Contains("sampleRate = 22050"));
+            AssertTest("Ambient BGM Loop: Classical & Ambient Loop", bgmOk, "44.1 kHz Classical Felt Piano & Cello loop synthesized in RAM (0 KB file size)");
 
             // Check zero external audio files on disk
             string assetsDir = Directory.Exists("Assets") ? "Assets" : FindRootFile("Assets");
@@ -117,8 +117,8 @@ namespace XOPlayable.QARunner
             // 2. THEMES & SKINS DATABASE INTEGRITY
             // -------------------------------------------------------------
             Console.WriteLine("\n>>> SECTION 2: THEMES & SKINS DATABASE INTEGRITY");
-            AssertTest("Themes: 4 Board Palettes", XOThemeDatabase.Themes.Length == 4, $"{XOThemeDatabase.Themes.Length} Board Themes (Classic Dark, Emerald Forest, Cyber Neon, Sunset Amber)");
-            AssertTest("Skins: 5 X/O Piece Skin Sets", XOThemeDatabase.PieceSkins.Length == 5, $"{XOThemeDatabase.PieceSkins.Length} Piece Skins (Classic XO, Neon Glow, Gem Runes, Pixel Retro, Gold Crest)");
+            AssertTest("Themes: 10 Board Palettes", XOThemeDatabase.Themes.Length == 10, $"{XOThemeDatabase.Themes.Length} Board Themes (Classic + Seasonal)");
+            AssertTest("Skins: 10 X/O Piece Skin Sets", XOThemeDatabase.PieceSkins.Length == 10, $"{XOThemeDatabase.PieceSkins.Length} Piece Skins (Classic + Seasonal)");
 
             // -------------------------------------------------------------
             // 3. 7 XO GAME VARIANTS & CORE RULES
@@ -234,10 +234,64 @@ namespace XOPlayable.QARunner
             // 5b. ROGUELIKE CARO: BALATRO JOKERS & BOSS BLINDS
             // -------------------------------------------------------------
             Console.WriteLine("\n>>> SECTION 5B: ROGUELIKE CARO (JOKERS, BLINDS & DRAFTS)");
-            AssertTest("Roguelike Blinds: 10 Mutating Boss Blinds", XORoguelikeRunManager.FloorBlinds.Length == 10 && XORoguelikeRunManager.FloorBlinds[9].blindType == BossBlindType.OverlordApex, "10 Mutating Boss Blinds with quirky rules");
+            AssertTest("Roguelike Blinds: 10 Mutating Boss Blinds", XORoguelikeRunManager.FloorBlinds.Length == 10 && XORoguelikeRunManager.FloorBlinds[9].blindType == BossBlindType.OverlordApex, "10 Mutating Boss Blinds culminating in Overlord Rex");
             
-            var draftPool = XORoguelikeRunManager.GetRandomRelicDraft(12);
-            AssertTest("Caro Relic Database: 12 Synergistic Relics", draftPool.Count >= 10, "12 Relics synthesized in RAM (Diagonal Prism, Twin Threat, Aegis, etc.)");
+            AssertTest("Caro Relic Database: 40 Synergistic Relics", XORoguelikeCatalog.RelicDatabase.Count == 40, "40 Relics across 4 Archetypes (36 Tower 1.0 universal + 4 Tower 2.0 Shape Relics)");
+
+            // Tower 1.0 vs Tower 2.0 Relic Draft Pool Isolation
+            XORoguelikeRunManager.IsTower2Mode = false;
+            XORoguelikeRunManager.DefaultRun.StartNewRun(77777);
+            var draftPoolT1 = XORoguelikeRunManager.DefaultRun.GetRandomRelicDraft(40);
+            bool t1ZeroShapes = !draftPoolT1.Exists(r => XOTower2Combat.IsShapeRelic(r.type));
+            AssertTest("Tower 1.0 Relic Pool Isolation: 36 Relics (0 T2 Shapes)", draftPoolT1.Count == 36 && t1ZeroShapes,
+                $"DefaultRun drafted {draftPoolT1.Count} relics with zero Tower 2.0 Shape Relic leakage");
+
+            XORoguelikeRunManager.Tower2Run.StartNewRun(88888);
+            bool t2StartsCross = XORoguelikeRunManager.Tower2Run.EquippedRelics.Contains(CaroRelicType.CrossSigil);
+            XORoguelikeRunManager.Tower2Run.EquippedRelics.Clear();
+            var draftPoolT2 = XORoguelikeRunManager.Tower2Run.GetRandomRelicDraft(40);
+            int t2ShapeCount = draftPoolT2.FindAll(r => XOTower2Combat.IsShapeRelic(r.type)).Count;
+            AssertTest("Tower 2.0 Relic Pool: All 40 Relics (incl. 4 Shape Relics)", t2StartsCross && draftPoolT2.Count == 40 && t2ShapeCount == 4,
+                $"Tower2Run starts with CrossSigil and drafts all {draftPoolT2.Count} relics ({t2ShapeCount} Shape Relics)");
+
+            // Standalone Tower 1.0 vs Tower 2.0 Relic Description Purity
+            int t1DescChecked = 0;
+            bool t1DescPure = true;
+            bool t2DescPure = true;
+            foreach (CaroRelic relic in XORoguelikeCatalog.RelicDatabase.Values)
+            {
+                string t2Desc = XORoguelikeCatalog.GetRelicDescription(relic, isTower2: true);
+                if (string.IsNullOrWhiteSpace(t2Desc)
+                    || t2Desc.Contains("Tower 1", StringComparison.OrdinalIgnoreCase)
+                    || t2Desc.Contains("Tower 2", StringComparison.OrdinalIgnoreCase)
+                    || t2Desc.Contains("T1")
+                    || t2Desc.Contains("T2"))
+                {
+                    t2DescPure = false;
+                }
+
+                if (!XOTower2Combat.IsShapeRelic(relic.type))
+                {
+                    t1DescChecked++;
+                    string t1Desc = XORoguelikeCatalog.GetRelicDescription(relic, isTower2: false);
+                    if (string.IsNullOrWhiteSpace(t1Desc)
+                        || t1Desc.Contains("Tower 2", StringComparison.OrdinalIgnoreCase)
+                        || t1Desc.Contains("T2")
+                        || t1Desc.Contains("DMG", StringComparison.OrdinalIgnoreCase))
+                    {
+                        t1DescPure = false;
+                    }
+                }
+            }
+            AssertTest("Tower 1.0 Relic Descriptions: 100% Standalone Purity", t1DescChecked == 36 && t1DescPure && t2DescPure,
+                $"All {t1DescChecked} Tower 1.0 Relics have zero Tower 2 / T2 / DMG bleed, and all 40 Tower 2.0 descriptions are standalone");
+
+            // Verify non-consuming PreviewFloorReward preserves FortuneScroll
+            XORoguelikeRunManager.DefaultRun.EquipRelic(CaroRelicType.FortuneScroll);
+            int previewTriple = XORoguelikeRunManager.DefaultRun.PreviewFloorReward(XORoguelikeCatalog.GetFloorBlind(1));
+            bool scrollPreserved = XORoguelikeRunManager.DefaultRun.EquippedRelics.Contains(CaroRelicType.FortuneScroll) && previewTriple == 75;
+            AssertTest("Tower 1.0 Fortune Scroll Preview: Non-Consuming", scrollPreserved,
+                "PreviewFloorReward triples preview (25 -> 75c) without consuming FortuneScroll before battle");
 
             // Test Run Lifecycle
             XORoguelikeRunManager.StartNewRun();

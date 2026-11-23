@@ -21,13 +21,17 @@ namespace XOPlayable.Core
                 if (engine.CanPlace(mid, mid)) return new XOCellPos(mid, mid);
             }
 
-            bool boss = difficulty == AIDifficulty.Boss;
-            if (boss && XOBossAI.IsSearchable(engine))
+            if (difficulty == AIDifficulty.Hard && XOBossAI.IsSearchable(engine))
             {
-                int bossElo = (botProfile != null && botProfile.eloRating > 0) ? botProfile.eloRating : 1600;
-                if (engine.IsTowerClimb && hasCrownOfOmni) bossElo -= 400;
-                XOCellPos bossMove = XOBossAI.CalculateMove(engine, rng, aiPiece, bossElo);
-                if (bossMove.IsValid) return bossMove;
+                XOCellPos hardMove = XOBossAI.CalculateHardMove(engine, rng, aiPiece);
+                if (hardMove.IsValid) return hardMove;
+            }
+            else if (difficulty == AIDifficulty.Boss && XOBossAI.IsSearchable(engine))
+            {
+                int searchElo = (botProfile != null && botProfile.eloRating > 0) ? botProfile.eloRating : 1600;
+                if (engine.IsTowerClimb && hasCrownOfOmni) searchElo -= 400;
+                XOCellPos searchMove = XOBossAI.CalculateMove(engine, rng, aiPiece, searchElo);
+                if (searchMove.IsValid) return searchMove;
             }
 
             List<XOCellPos> candidates = GetCandidateCells(engine, 2);
@@ -39,14 +43,24 @@ namespace XOPlayable.Core
                 return new XOCellPos(engine.BoardSize / 2, engine.BoardSize / 2);
             }
 
-            foreach (XOCellPos cell in candidates)
+            if (difficulty != AIDifficulty.Easy || rng.Value >= 0.28f)
             {
-                if (engine.WouldWinImmediatelyInternal(cell.x, cell.y, aiPiece))
-                    return cell;
+                foreach (XOCellPos cell in candidates)
+                {
+                    if (engine.WouldWinImmediatelyInternal(cell.x, cell.y, aiPiece))
+                        return cell;
+                }
             }
 
-            float mistakeProb = (botProfile != null) ? botProfile.mistakeChance : (difficulty == AIDifficulty.Easy ? 0.25f : 0f);
-            if (rng.Value >= mistakeProb * 0.7f)
+            float blockMistakeProb = difficulty switch
+            {
+                AIDifficulty.Easy => 0.54f,
+                AIDifficulty.Normal => 0.04f,
+                AIDifficulty.Hard => 0f,
+                AIDifficulty.Boss => (botProfile != null) ? botProfile.mistakeChance * 0.7f : 0f,
+                _ => 0.04f
+            };
+            if (rng.Value >= blockMistakeProb)
             {
                 foreach (XOCellPos cell in candidates)
                 {
@@ -55,28 +69,25 @@ namespace XOPlayable.Core
                 }
             }
 
-            XOCellPos bestCell = candidates[0];
-            long bestScore = long.MinValue;
-
             float defenseWeight = difficulty switch
             {
-                AIDifficulty.Easy => 0.75f,
-                AIDifficulty.Normal => 1.08f,
-                AIDifficulty.Hard => 1.24f,
+                AIDifficulty.Easy => 0.24f,
+                AIDifficulty.Normal => 0.92f,
+                AIDifficulty.Hard => 1.28f,
                 AIDifficulty.Boss => 1.3f,
                 _ => 1.0f
             };
 
             float randomJitter = difficulty switch
             {
-                AIDifficulty.Easy => 420f,
-                AIDifficulty.Normal => 55f,
-                AIDifficulty.Hard => 4f,
+                AIDifficulty.Easy => 14000f,
+                AIDifficulty.Normal => 1500f,
+                AIDifficulty.Hard => 2f,
                 AIDifficulty.Boss => 2f,
-                _ => 10f
+                _ => 50f
             };
 
-            if (botProfile != null)
+            if (difficulty == AIDifficulty.Boss && botProfile != null)
             {
                 if (botProfile.eloRating >= 1800)
                 {
@@ -96,11 +107,13 @@ namespace XOPlayable.Core
                 randomJitter += 85f;
             }
 
+            bool strongFallback = difficulty == AIDifficulty.Boss || difficulty == AIDifficulty.Hard;
             int center = engine.BoardSize / 2;
+            var scored = new List<(XOCellPos cell, long score)>(candidates.Count);
             foreach (XOCellPos cell in candidates)
             {
-                long attackScore = boss ? XOBossAI.PatternScore(engine, cell.x, cell.y, aiPiece) : EvaluatePoint(engine, cell.x, cell.y, aiPiece);
-                long defenseScore = boss ? XOBossAI.PatternScore(engine, cell.x, cell.y, opponent) : EvaluatePoint(engine, cell.x, cell.y, opponent);
+                long attackScore = strongFallback ? XOBossAI.PatternScore(engine, cell.x, cell.y, aiPiece) : EvaluatePoint(engine, cell.x, cell.y, aiPiece);
+                long defenseScore = strongFallback ? XOBossAI.PatternScore(engine, cell.x, cell.y, opponent) : EvaluatePoint(engine, cell.x, cell.y, opponent);
 
                 int distFromCenter = XOMath.Abs(cell.x - center) + XOMath.Abs(cell.y - center);
                 int centerBonus = XOMath.Max(0, (engine.BoardSize - distFromCenter) * 3);
@@ -108,20 +121,31 @@ namespace XOPlayable.Core
                 long specialTileBonus = 0;
                 SpecialTileType tile = engine.SpecialTiles[cell.x, cell.y];
                 if (tile == SpecialTileType.ExtraTurnLightning || tile == SpecialTileType.WarpPortal)
-                    specialTileBonus = (difficulty == AIDifficulty.Easy) ? 900 : 3400;
+                    specialTileBonus = (difficulty == AIDifficulty.Easy) ? 300 : (difficulty == AIDifficulty.Normal ? 2200 : 3400);
                 else if (tile == SpecialTileType.GoldBonus)
-                    specialTileBonus = 750;
+                    specialTileBonus = (difficulty == AIDifficulty.Easy) ? 150 : 500;
 
                 long totalScore = attackScore + (long)(defenseScore * defenseWeight) + centerBonus + specialTileBonus;
                 totalScore += (long)rng.Range(0f, randomJitter);
-                if (boss && engine.VariantRule == XOVariantRule.GravityDrop)
+                if (strongFallback && engine.VariantRule == XOVariantRule.GravityDrop)
                     totalScore -= GravityLeakPenalty(engine, cell, aiPiece, opponent);
 
-                if (totalScore > bestScore)
-                {
-                    bestScore = totalScore;
-                    bestCell = cell;
-                }
+                scored.Add((cell, totalScore));
+            }
+
+            scored.Sort((a, b) => b.score.CompareTo(a.score));
+            XOCellPos bestCell = scored[0].cell;
+            long bestScore = scored[0].score;
+
+            if (difficulty == AIDifficulty.Easy && scored.Count > 1 && rng.Value < 0.55f)
+            {
+                int pool = XOMath.Min(7, scored.Count);
+                bestCell = scored[rng.Range(0, pool)].cell;
+            }
+            else if (difficulty == AIDifficulty.Normal && scored.Count > 1 && bestScore < 140000 && rng.Value < 0.24f)
+            {
+                int pool = XOMath.Min(3, scored.Count);
+                bestCell = scored[rng.Range(1, pool)].cell;
             }
 
             return bestCell;

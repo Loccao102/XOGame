@@ -72,13 +72,16 @@ namespace XOPlayable.UI
             XOMatchConfig cfg = _getConfig();
             _store.ResetMatchFlags(cfg.TurnTimeLimit);
 
-            bool isTower = cfg.Mode == GameMode.TowerClimb;
+            bool isTower = cfg.IsTowerAny;
+            bool isTower2 = cfg.Mode == GameMode.Tower2;
+            XORoguelikeRunManager.IsTower2Mode = isTower2;
             XORoguelikeRunManager.IsTowerMatchActive = isTower;
 
             if (cfg.Mode == GameMode.PuzzleStage)
             {
-                _engine.Initialize(15, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: false);
-                _store.CurrentPuzzle = XOProgressionSystem.GeneratePuzzleStage(XOProgressionSystem.CurrentPuzzleStage, 15);
+                int puzzleSize = (requestedBoardSize == 10) ? 10 : 15;
+                _engine.Initialize(puzzleSize, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: false);
+                _store.CurrentPuzzle = XOProgressionSystem.GeneratePuzzleStage(XOProgressionSystem.CurrentPuzzleStage, puzzleSize);
                 _engine.LoadPuzzleStage(_store.CurrentPuzzle);
                 _store.PuzzleMovesLeft = _store.CurrentPuzzle.maxPlayerMoves;
                 _store.ActiveHintCell = _engine.CalculateBestHint(CellPiece.X, out _);
@@ -97,28 +100,68 @@ namespace XOPlayable.UI
                     specialTilesSeed: floorSeed,
                     floorNumber: blind.floorNumber,
                     isTowerClimb: true,
-                    runContext: XORoguelikeRunManager.DefaultRun);
-                _engine.RequiredWinLines = blind.requiredWinLines;
-                RefreshOracleCompassHint(GameMode.TowerClimb);
+                    runContext: XORoguelikeRunManager.ActiveRun);
+                _engine.IsTower2Combat = isTower2;
+                _engine.RequiredWinLines = isTower2 ? 1 : blind.requiredWinLines;
+                // Boss Core Weakpoint (Caro x Go) spawns on key Boss floors (F4, F7, F9, F10).
+                if (blind.floorNumber == 4 || blind.floorNumber == 7 || blind.floorNumber == 9 || blind.floorNumber == 10)
+                    _engine.SpawnBossCore();
+                RefreshOracleCompassHint(cfg.Mode);
                 _updateConfigDimensions(_engine.BoardSize, _engine.WinLength, _engine.VariantRule);
             }
             else
             {
                 bool spawnSpecials = cfg.Variant == XOVariantRule.ChaosMinefield;
-                _engine.Initialize(requestedBoardSize, cfg.WinLength, spawnSpecialTiles: spawnSpecials, variant: cfg.Variant, isTowerClimb: false);
+                int canonicalWinLen = XOCaroEngine.GetDefaultWinLength(cfg.Variant, requestedBoardSize);
+                // Authentic Caro/Gomoku rule: whoever moves first ALWAYS starts as X.
+                _engine.Initialize(requestedBoardSize, canonicalWinLen, spawnSpecialTiles: spawnSpecials, variant: cfg.Variant, isTowerClimb: false);
                 _updateConfigDimensions(_engine.BoardSize, _engine.WinLength, _engine.VariantRule);
             }
 
             _effects.ClearTransientEffects();
+            _battle.ClosePowersDrawer();
             _battle.RebuildBoardCellsIfNeeded(_engine.BoardSize);
             _battle.RefreshAllCells(animateLastMove: false);
             _refreshAllHeaderAndLobby();
             _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
             _battle.RefreshBottomActionBadges();
             _battle.RefreshBattleRelicBar(cfg.Mode);
+            if (_battle.StatusBannerText != null)
+            {
+                _battle.StatusBannerText.text = GetOpeningStatusPrompt(cfg.Mode, _engine.VariantRule, _engine.WinLength);
+            }
             _updateLayout();
 
             ShowMatchOpeningBubble(cfg.Mode);
+
+            if (cfg.Mode == GameMode.VsAI && _store.GetAIPiece(cfg.Mode) == _engine.CurrentTurn)
+            {
+                _aiCoroutine = _host.StartCoroutine(AITurnRoutine());
+            }
+        }
+
+        private string GetOpeningStatusPrompt(GameMode mode, XOVariantRule variant, int winLen)
+        {
+            if (mode == GameMode.PuzzleStage && _store.CurrentPuzzle != null)
+                return $"{_store.CurrentPuzzle.objectiveHint} ({_store.PuzzleMovesLeft} moves left)";
+            if (mode == GameMode.VsAI && _store.GetAIPiece(mode) == CellPiece.X)
+                return "AI (X) goes first - thinking...";
+
+            string firstMover = (mode == GameMode.TwoPlayerLocal)
+                ? (_store.PlayerGoesFirst ? "Player 1 (X)" : "Player 2 (X)")
+                : null;
+
+            return variant switch
+            {
+                XOVariantRule.GravityDrop    => firstMover != null ? $"{firstMover} goes first! Tap any column to drop X." : "Gravity Drop: Tap any column to drop X to the bottom!",
+                XOVariantRule.GobbletStack   => "Gobblet Stack: Place X or gobble a smaller enemy O!",
+                XOVariantRule.Infinite3x3    => "Infinite 3×3: Max 3 pieces per side - Connect 3 to win!",
+                XOVariantRule.StrictCaro     => "Strict Caro: Connect 5 with at least 1 unblocked end!",
+                XOVariantRule.ChaosMinefield => "Chaos Board: Claim Gold, Lightning & Portals, watch for Mines!",
+                _                            => firstMover != null
+                    ? $"{firstMover} moves first! Tap any square to place X (Connect {winLen})."
+                    : $"Your move! Tap any square to place X (Connect {winLen})."
+            };
         }
 
         private void ShowMatchOpeningBubble(GameMode mode)
@@ -128,15 +171,25 @@ namespace XOPlayable.UI
                 XOBotProfile bot = XOProgressionSystem.GetActiveBot();
                 _effects.ShowBotReactionBubble($"{bot.botName}: \"{bot.PickRandom(bot.greetingLines)}\"");
             }
-            else if (mode == GameMode.TowerClimb)
+            else if (mode == GameMode.TowerClimb || mode == GameMode.Tower2)
             {
                 TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
+                string prefix = mode == GameMode.Tower2 ? $"T2 FLOOR {blind.floorNumber} ({XORoguelikeRunManager.BossMaxHp} HP)" : $"FLOOR {blind.floorNumber}";
+                _effects.SpawnBossCutIn(
+                    $"{prefix} · {blind.bossName.ToUpper()}",
+                    mode == GameMode.Tower2 ? $"{blind.blindName} · Form 5 or Shapes (+/×/2×2) to deal DMG!" : blind.blindName,
+                    XOProceduralAssets.IconCrown,
+                    blind.mapAccentColor.ToUnityColor());
                 _effects.ShowBotReactionBubble($"{blind.bossName}: \"Floor {blind.floorNumber}: {blind.blindName}! Prepare yourself!\"");
                 if (XORoguelikeRunManager.DisabledRelicThisMatch.HasValue)
                 {
                     CaroRelic disabled = XORoguelikeRunManager.GetRelicData(XORoguelikeRunManager.DisabledRelicThisMatch.Value);
                     if (disabled != null)
                         _effects.SpawnTacticalCalloutBanner("THE ARM CURSE!", $"{disabled.name} is disabled on this floor!", XOProceduralAssets.ColCoral);
+                }
+                else if (XORoguelikeRunManager.HasRelic(CaroRelicType.BloodPact))
+                {
+                    _effects.SpawnTacticalCalloutBanner("BLOOD PACT!", "Both sides win at 4-in-a-row · +100% Floor Coins!", XOUIColors.Red600);
                 }
             }
             else
@@ -156,9 +209,10 @@ namespace XOPlayable.UI
             if (_store.TurnTimerRemaining > 0f) return;
 
             _store.TurnTimerRemaining = cfg.TurnTimeLimit;
-            if (cfg.IsVsAI && _engine.CurrentTurn == CellPiece.X && !_store.IsAIThinking)
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            if (cfg.IsVsAI && _engine.CurrentTurn == humanPiece && !_store.IsAIThinking)
             {
-                XOCellPos autoPos = _engine.CalculateBestHint(CellPiece.X, out _);
+                XOCellPos autoPos = _engine.FindFirstOpenCellTopLeft();
                 if (autoPos.IsValid) OnBoardCellClicked(autoPos.x, autoPos.y);
             }
             else
@@ -173,6 +227,7 @@ namespace XOPlayable.UI
         {
             XOMatchConfig cfg = _getConfig();
             if (_store.IsAIThinking || _engine.State != MatchState.Playing) return;
+            _battle.ClosePowersDrawer();
 
             if (_skills.TryHandleTargetedCellClick(row, col, cfg.Mode)) return;
 
@@ -188,14 +243,14 @@ namespace XOPlayable.UI
                 row = landingRow;
             }
 
-            if (_engine.IsRockObstacle(row, col))
+            if (_engine.IsRockObstacle(row, col) && !_engine.CanPlace(row, col))
             {
                 _battle.StatusBannerText.text = "Rock Obstacle! Nobody can place on a rock square.";
                 _audio.PlaySfx("click");
                 return;
             }
 
-            if (_engine.IsCellFrozen(row, col))
+            if (_engine.IsFrozenFor(row, col, _engine.CurrentTurn))
             {
                 _battle.StatusBannerText.text = "This square is frozen! Choose another square.";
                 _audio.PlaySfx("click");
@@ -203,29 +258,33 @@ namespace XOPlayable.UI
             }
 
             if (!_engine.CanPlace(row, col)) return;
-            if (cfg.IsVsAI && _engine.CurrentTurn != CellPiece.X) return;
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            CellPiece aiPiece = _store.GetAIPiece(cfg.Mode);
+            if (cfg.IsVsAI && _engine.CurrentTurn != humanPiece) return;
 
             ExecuteMove(row, col);
 
             if (cfg.Mode == GameMode.PuzzleStage && _engine.State == MatchState.Playing)
             {
                 _store.PuzzleMovesLeft--;
+                _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
                 if (_store.PuzzleMovesLeft <= 0)
                 {
-                    _outcomes.PromptOutOfPuzzleMovesRevive();
+                    _outcomes.HandlePuzzleOutOfMoves();
                     return;
                 }
             }
-            else if (cfg.Mode == GameMode.TowerClimb && _engine.State == MatchState.Playing)
+            else if (cfg.IsTowerAny && _engine.State == MatchState.Playing)
             {
                 XORoguelikeRunManager.PlayerMovesThisMatch++;
                 TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
-                int moveLimit = XORoguelikeRunManager.GetMoveLimit(blind);
+                int moveLimit = XORoguelikeRunManager.GetMoveLimit(blind, _store.Coins);
                 if (moveLimit > 0 && XORoguelikeRunManager.PlayerMovesThisMatch >= moveLimit)
                 {
                     if (XORoguelikeRunManager.TryUseSecondWind())
                     {
                         _audio.PlaySfx("powerup");
+                        _effects.SpawnRelicActivationChain(CaroRelicType.SecondWind, row, col, "+10 HANDS!", XOProceduralAssets.ColMint);
                         _effects.SpawnTacticalCalloutBanner("SECOND WIND!", "+10 hands! The relic is spent.", XOProceduralAssets.ColMint);
                         _battle.RefreshBattleRelicBar(cfg.Mode);
                     }
@@ -239,7 +298,7 @@ namespace XOPlayable.UI
                 }
             }
 
-            if (_engine.State == MatchState.Playing && cfg.IsVsAI && _engine.CurrentTurn == CellPiece.O)
+            if (_engine.State == MatchState.Playing && cfg.IsVsAI && _engine.CurrentTurn == aiPiece)
             {
                 _aiCoroutine = _host.StartCoroutine(AITurnRoutine());
             }
@@ -249,19 +308,87 @@ namespace XOPlayable.UI
         {
             XOMatchConfig cfg = _getConfig();
             CellPiece mover = _engine.CurrentTurn;
+            CellPiece opp = (mover == CellPiece.X) ? CellPiece.O : CellPiece.X;
             _store.ActiveHintCell = XOCellPos.Invalid;
             _store.TurnTimerRemaining = cfg.TurnTimeLimit;
+
+            int evalRow = (_engine.VariantRule == XOVariantRule.GravityDrop) ? _engine.GetGravityLandingRow(col) : row;
+            long atkBefore = (cfg.Mode == GameMode.Tower2 && evalRow >= 0 && _engine.IsValidCell(evalRow, col))
+                ? _engine.EvaluatePoint(evalRow, col, mover) : 0;
+            long defBefore = (cfg.Mode == GameMode.Tower2 && evalRow >= 0 && _engine.IsValidCell(evalRow, col))
+                ? _engine.EvaluatePoint(evalRow, col, opp) : 0;
 
             PlaceResult result = _engine.TryPlace(row, col);
             if (!result.Placed) return;
 
+            // Tower 2.0 Combat Resolution (Boss HP + Player 100 HP & Shield + Shape-Capture Combos + Line Clears!)
+            Tower2CombatOutcome t2Outcome = null;
+            if (cfg.Mode == GameMode.Tower2)
+            {
+                t2Outcome = (mover == CellPiece.X)
+                    ? XOTower2Combat.ResolvePlayerMove(_engine, XORoguelikeRunManager.ActiveRun, result, atkBefore, defBefore)
+                    : XOTower2Combat.ResolveBossMove(_engine, XORoguelikeRunManager.ActiveRun, result, XORoguelikeRunManager.CurrentFloor);
+            }
+
             int landR = result.LandingCell.x;
             int landC = result.LandingCell.y;
+            if (mover == CellPiece.X) _store.RelicComboCounter = 0;
+
             bool isGobble = !string.IsNullOrEmpty(result.TacticalCallout) && result.TacticalCallout.StartsWith("GOBBLED");
             _audio.PlaySfx(isGobble ? "gobble" : (mover == CellPiece.X ? "place_x" : "place_o"));
             if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(isGobble ? 35 : 15);
 
+            _effects.SpawnMoveImpactRipple(landR, landC, mover, isBigImpact: isGobble || result.GrantedExtraTurn || result.TriggeredRelic.HasValue || result.BossCoreShattered);
+            if (isGobble) _effects.ShakeBoard(0.16f, 6f);
+
+            // Explosive Relic Activation Chain: pop Relic chip -> glowing Energy Beam -> impact shockwave!
+            if (mover == CellPiece.X && result.TriggeredRelic.HasValue)
+            {
+                CaroRelicType rType = result.TriggeredRelic.Value;
+                CaroRelic rData = XORoguelikeCatalog.GetRelicData(rType);
+                Color accent = rData != null ? rData.GetRarityColor() : XOProceduralAssets.ColSun;
+                XOCellPos fxTarget = result.HasSecondaryCell ? result.SecondaryCell : result.LandingCell;
+                string badge = rData != null ? rData.name : "RELIC!";
+                _effects.SpawnRelicActivationChain(rType, fxTarget.x, fxTarget.y, badge, accent, _store.RelicComboCounter++);
+
+                if (rType == CaroRelicType.PhantomBridge || rType == CaroRelicType.DominoGauntlet || rType == CaroRelicType.SiegeRam)
+                {
+                    _audio.PlaySfx("shatter_crunch");
+                    _effects.SpawnHitStop(0.05f);
+                    _effects.ShakeBoard(0.24f, 10f);
+                }
+            }
+
+            // Boss Core Weakpoint Shattered (Caro x Go surround capture)!
+            if (result.BossCoreShattered)
+            {
+                XOCellPos corePos = result.HasSecondaryCell ? result.SecondaryCell : result.LandingCell;
+                _audio.PlaySfx("shatter_crunch");
+                _effects.SpawnHitStop(0.065f);
+                _effects.SpawnScreenFlash(XOUIColors.Violet600, 0.30f);
+                _effects.ShakeBoard(0.38f, 15f);
+                _effects.SpawnCellVFXBurst(corePos.x, corePos.y, XOUIColors.Violet600, XOUIColors.Amber400, 30);
+                _effects.SpawnCoinShower(corePos.x, corePos.y, 7);
+                _effects.SpawnBossCutIn("BOSS CORE SHATTERED!", "Boss STUNNED 1 turn · Gear silenced · +35 Coins!", XOProceduralAssets.IconCrown, XOUIColors.Violet600);
+            }
+
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            bool isHumanMover = (cfg.Mode == GameMode.TwoPlayerLocal) ? (mover == CellPiece.X) : (mover == humanPiece);
+            if (isHumanMover && result.CalloutBonusCoins > 0)
+            {
+                _effects.SpawnFloatingCellText(landR, landC, $"+{result.CalloutBonusCoins}c", XOUIColors.Amber500);
+                if (!result.BossCoreShattered)
+                    _effects.SpawnCoinShower(landR, landC, Mathf.Clamp(result.CalloutBonusCoins / 5, 2, 6));
+            }
+            else if (isHumanMover && result.GrantedExtraTurn)
+            {
+                _effects.SpawnFloatingCellText(landR, landC, "+1 TURN!", XOUIColors.Sky500);
+                _effects.SpawnBoardEdgePulse(XOUIColors.Sky400);
+            }
+
             DispatchSpecialTileFeedback(result, cfg.Mode);
+            if (t2Outcome != null && t2Outcome.HasEvent)
+                DispatchTower2CombatFX(landR, landC, mover, t2Outcome);
             HandleTowerPostMoveEvents(landR, landC, mover, cfg.Mode);
 
             if (result.StrictBlockedFive && _engine.State == MatchState.Playing)
@@ -288,6 +415,7 @@ namespace XOPlayable.UI
             RefreshOracleCompassHint(cfg.Mode);
             _battle.RefreshAllCells(animateLastMove: true);
             _battle.RefreshBottomActionBadges();
+            _battle.RefreshBattleRelicBar(cfg.Mode);
 
             if (_engine.State != MatchState.Playing)
             {
@@ -296,9 +424,12 @@ namespace XOPlayable.UI
             else
             {
                 _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
-                if (result.GrantedExtraTurn && mover == CellPiece.X)
+                if (result.GrantedExtraTurn && (cfg.Mode == GameMode.TwoPlayerLocal || mover == humanPiece))
                 {
-                    _battle.StatusBannerText.text = "LIGHTNING BONUS TURN! Place one more X immediately!";
+                    string pieceSym = mover == CellPiece.X ? "X" : "O";
+                    _battle.StatusBannerText.text = result.TriggeredSpecial == SpecialTileType.ExtraTurnLightning
+                        ? $"LIGHTNING BONUS TURN! Place one more {pieceSym} immediately!"
+                        : $"{result.TacticalCallout ?? "BONUS TURN!"} - Place one more {pieceSym} immediately!";
                 }
             }
         }
@@ -308,16 +439,18 @@ namespace XOPlayable.UI
             int r = result.LandingCell.x;
             int c = result.LandingCell.y;
             CellPiece mover = result.PlacedPiece;
+            bool isHuman = (mode == GameMode.TwoPlayerLocal) ? (mover == CellPiece.X) : (mover == _store.GetHumanPiece(mode));
 
             switch (result.TriggeredSpecial)
             {
                 case SpecialTileType.GoldBonus:
-                    _effects.SpawnCellVFXBurst(r, c, XOUIColors.Amber400, Color.white, 14);
-                    if (mover == CellPiece.X)
+                    _effects.SpawnCellVFXBurst(r, c, XOUIColors.Amber400, Color.white, 16);
+                    if (isHuman)
                     {
                         XOProgressionSystem.TotalSpecialTilesClaimed++;
                         int goldGain = XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter) ? 40 : 20;
                         _store.Coins += goldGain;
+                        _effects.SpawnCoinShower(r, c, 5);
                         _effects.SpawnTacticalCalloutBanner("GOLD TILE CLAIMED!", $"+{goldGain} Bonus Coins!", XOUIColors.Amber600);
                     }
                     else if (mode == GameMode.VsAI)
@@ -328,19 +461,22 @@ namespace XOPlayable.UI
                     break;
 
                 case SpecialTileType.ExtraTurnLightning:
-                    _audio.PlaySfx("lightning");
-                    _effects.SpawnCellVFXBurst(r, c, XOUIColors.Yellow300, XOUIColors.Cyan400, 18);
-                    if (mover == CellPiece.X) XOProgressionSystem.TotalSpecialTilesClaimed++;
+                    _effects.SpawnLightningBolt(r, c);
+                    _effects.SpawnBoardEdgePulse(XOUIColors.Amber400);
+                    if (isHuman) XOProgressionSystem.TotalSpecialTilesClaimed++;
                     _effects.SpawnTacticalCalloutBanner(
-                        mover == CellPiece.X ? "LIGHTNING BONUS TURN!" : "BOT BONUS TURN!",
-                        mover == CellPiece.X ? "You get to place 1 MORE piece right now!" : "Bot claimed a Lightning Tile & goes again!",
-                        mover == CellPiece.X ? XOUIColors.Sky500 : XOUIColors.Red500);
+                        isHuman ? "LIGHTNING BONUS TURN!" : "BOT BONUS TURN!",
+                        isHuman ? "You get to place 1 MORE piece right now!" : "Bot claimed a Lightning Tile & goes again!",
+                        isHuman ? XOUIColors.Sky500 : XOUIColors.Red500);
                     break;
 
                 case SpecialTileType.HiddenMine:
                     _audio.PlaySfx("bomb");
-                    _effects.SpawnCellVFXBurst(r, c, XOUIColors.Red500, XOUIColors.Orange500, 20);
-                    if (mover == CellPiece.X) XOProgressionSystem.TotalSpecialTilesClaimed++;
+                    _effects.SpawnHitStop(0.045f);
+                    _effects.ShakeBoard(0.32f, 13f);
+                    _effects.SpawnScreenFlash(XOUIColors.Red500, 0.22f);
+                    _effects.SpawnCellVFXBurst(r, c, XOUIColors.Red500, XOUIColors.Orange500, 24);
+                    if (isHuman) XOProgressionSystem.TotalSpecialTilesClaimed++;
                     _effects.SpawnTacticalCalloutBanner("MINE BLAST TRIGGERED!", "Blasted adjacent pieces around the mine!", XOUIColors.Red600);
                     break;
 
@@ -349,7 +485,7 @@ namespace XOPlayable.UI
                     _effects.SpawnCellVFXBurst(r, c, XOUIColors.Purple500, XOUIColors.Cyan400, 20);
                     if (result.TwinCell.IsValid)
                         _effects.SpawnCellVFXBurst(result.TwinCell.x, result.TwinCell.y, XOUIColors.Purple500, Color.white, 14);
-                    if (mover == CellPiece.X) XOProgressionSystem.TotalSpecialTilesClaimed++;
+                    if (isHuman) XOProgressionSystem.TotalSpecialTilesClaimed++;
                     _effects.SpawnTacticalCalloutBanner("WARP PORTAL CLONE!", "Spawned a BONUS Twin Piece on the linked Portal!", XOUIColors.Purple600);
                     break;
 
@@ -360,16 +496,27 @@ namespace XOPlayable.UI
                     }
                     break;
             }
+
+            // Ensure relic/tactical bonus coins are still granted even if the player also stepped on a Special Tile.
+            if (result.TriggeredSpecial != SpecialTileType.None && isHuman && result.CalloutBonusCoins > 0)
+            {
+                _store.Coins += result.CalloutBonusCoins;
+            }
         }
 
         private void DispatchTacticalCallout(PlaceResult result, CellPiece mover, GameMode mode)
         {
-            if (mover == CellPiece.X)
+            bool isHuman = (mode == GameMode.TwoPlayerLocal) ? (mover == CellPiece.X) : (mover == _store.GetHumanPiece(mode));
+            if (isHuman)
             {
                 XOProgressionSystem.TotalTacticalCallouts++;
                 _audio.PlaySfx("callout");
                 _store.Coins += result.CalloutBonusCoins;
-                _effects.SpawnTacticalCalloutBanner(result.TacticalCallout, $"+{result.CalloutBonusCoins} Tactical Bonus Coins!", XOUIColors.Green600);
+                string pieceSym = mover == CellPiece.X ? "X" : "O";
+                string subText = result.CalloutBonusCoins > 0
+                    ? $"+{result.CalloutBonusCoins} Tactical Bonus Coins!"
+                    : (result.GrantedExtraTurn ? $"Bonus turn granted! Place 1 more {pieceSym} right now!" : "Relic effect triggered!");
+                _effects.SpawnTacticalCalloutBanner(result.TacticalCallout, subText, XOUIColors.Green600);
                 if (mode == GameMode.VsAI)
                 {
                     XOBotProfile bot = XOProgressionSystem.GetActiveBot();
@@ -393,16 +540,82 @@ namespace XOPlayable.UI
             }
         }
 
+        private void DispatchTower2CombatFX(int r, int c, CellPiece mover, Tower2CombatOutcome cbt)
+        {
+            if (mover == CellPiece.X)
+            {
+                Color accent = cbt.IsShapeCapture
+                    ? XOUIColors.Violet600
+                    : (cbt.IsFinisher ? XOUIColors.Amber600 : (cbt.IsCritical ? XOProceduralAssets.ColCoral : XOUIColors.Sky500));
+
+                if (cbt.ClearedCells.Count > 0)
+                {
+                    _audio.PlaySfx(cbt.IsShapeCapture ? "thunder_crack" : "shatter_crunch");
+                    _effects.SpawnHitStop(0.055f);
+                    _effects.SpawnSequentialLineBurn(cbt.ClearedCells, accent);
+                }
+                else if (cbt.FinalDamage > 0)
+                {
+                    _audio.PlaySfx(cbt.IsCritical ? "callout" : "relic_ping_2");
+                }
+
+                if (cbt.TriggeredRelic.HasValue)
+                {
+                    _effects.SpawnRelicActivationChain(cbt.TriggeredRelic.Value, r, c, cbt.StrikeTitle, accent, _store.RelicComboCounter++);
+                }
+
+                string dmgHeader = cbt.FinalDamage > 0 ? $"{cbt.StrikeTitle} -{cbt.FinalDamage} HP" : cbt.StrikeTitle;
+                _effects.SpawnDamageNumber(r, c, dmgHeader, cbt.FormulaText, accent, cbt.IsCritical || cbt.IsFinisher || cbt.IsShapeCapture);
+
+                if (cbt.IsFinisher || cbt.IsShapeCapture)
+                    _effects.SpawnTacticalCalloutBanner(cbt.StrikeTitle, cbt.FormulaText, accent);
+
+                if (cbt.GrantedExtraTurn)
+                    _effects.SpawnBoardEdgePulse(XOUIColors.Sky400);
+            }
+            else
+            {
+                if (cbt.ClearedCells.Count > 0)
+                    _effects.SpawnSequentialLineBurn(cbt.ClearedCells, cbt.TriggeredRedTalisman ? XOProceduralAssets.ColMint : XOUIColors.Red500);
+
+                if (cbt.TriggeredRedTalisman)
+                {
+                    _audio.PlaySfx("powerup");
+                    _effects.SpawnHitStop(0.06f);
+                    _effects.SpawnRelicActivationChain(CaroRelicType.RedTalisman, r, c, "COUNTER -100!", XOProceduralAssets.ColMint);
+                    _effects.SpawnDamageNumber(r, c, cbt.StrikeTitle, cbt.FormulaText, XOProceduralAssets.ColMint, isCrit: true);
+                }
+                else
+                {
+                    _audio.PlaySfx("bomb");
+                    _effects.SpawnHitStop(0.055f);
+                    _effects.SpawnScreenFlash(XOUIColors.Red500, 0.28f);
+                    _effects.ShakeBoard(0.36f, 14f);
+                    _effects.SpawnDamageNumber(r, c, cbt.StrikeTitle, cbt.FormulaText, XOUIColors.Red600, isCrit: true);
+                    if (cbt.TriggeredLastStand)
+                    {
+                        _effects.SpawnBossCutIn("LAST STAND · 1 HP!", "Survived the fatal blow! Finish the Boss now!", XOProceduralAssets.IconShield, XOUIColors.Amber500);
+                    }
+                    else if (cbt.TriggeredCrimsonWard || cbt.TriggeredVampireRevive)
+                    {
+                        _effects.SpawnTacticalCalloutBanner(cbt.StrikeTitle, cbt.FormulaText, XOProceduralAssets.ColSun);
+                    }
+                }
+            }
+        }
+
         private void HandleTowerPostMoveEvents(int row, int col, CellPiece mover, GameMode mode)
         {
-            if (mode != GameMode.TowerClimb) return;
+            if (mode != GameMode.TowerClimb && mode != GameMode.Tower2) return;
 
-            if (mover == CellPiece.X && XORoguelikeRunManager.HasRelic(CaroRelicType.ShatterHammer) && !XORoguelikeRunManager.ShatterHammerTriggeredThisMatch)
+            if (mover == CellPiece.X && XORoguelikeRunManager.HasRelic(CaroRelicType.ShatterHammer))
             {
                 if (_engine.TryExecuteShatterHammer(row, col, out XOCellPos shatteredCell))
                 {
-                    _audio.PlaySfx("bomb");
-                    _effects.SpawnCellVFXBurst(shatteredCell.x, shatteredCell.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 20);
+                    _audio.PlaySfx("shatter_crunch");
+                    _effects.SpawnHitStop(0.05f);
+                    _effects.ShakeBoard(0.24f, 10f);
+                    _effects.SpawnRelicActivationChain(CaroRelicType.ShatterHammer, shatteredCell.x, shatteredCell.y, "SHATTER!", XOProceduralAssets.ColCoral, _store.RelicComboCounter++);
                     _effects.SpawnTacticalCalloutBanner("RUNE BREAKER!", "Shattered and destroyed adjacent Bot piece!", XOProceduralAssets.ColCoral);
                 }
             }
@@ -414,9 +627,8 @@ namespace XOPlayable.UI
             if (blind.hasMidMatchShift && !_store.MidMatchShiftTriggered && _engine.MoveHistory.Count >= blind.midMatchShiftTurn)
             {
                 _store.MidMatchShiftTriggered = true;
-                _audio.PlaySfx("powerup");
                 _effects.ShakeBoard(0.35f, 12f);
-                _effects.SpawnTacticalCalloutBanner(blind.midMatchShiftTitle, blind.midMatchShiftDesc, XOProceduralAssets.ColCoral);
+                _effects.SpawnBossCutIn(blind.midMatchShiftTitle, blind.midMatchShiftDesc, XOProceduralAssets.IconFlame, XOProceduralAssets.ColCoral);
                 ApplyMidMatchBlindEffect(blind);
             }
 
@@ -424,7 +636,8 @@ namespace XOPlayable.UI
             {
                 if (_engine.CollapseNextPerimeterRing(out List<XOCellPos> collapsed))
                 {
-                    _audio.PlaySfx("bomb");
+                    _audio.PlaySfx("shatter_crunch");
+                    _effects.ShakeBoard(0.34f, 12f);
                     foreach (XOCellPos cell in collapsed)
                         _effects.SpawnCellVFXBurst(cell.x, cell.y, XOProceduralAssets.ColCoral, XOProceduralAssets.ColSun, 10);
                     _effects.SpawnTacticalCalloutBanner("ARENA COLLAPSED!", "Outer perimeter crumbled into rubble!", XOProceduralAssets.ColCoral);
@@ -435,9 +648,8 @@ namespace XOPlayable.UI
             {
                 if (_engine.ExecuteCosmicShift(out List<XOCellPos> struck))
                 {
-                    _audio.PlaySfx("lightning");
                     foreach (XOCellPos cell in struck)
-                        _effects.SpawnCellVFXBurst(cell.x, cell.y, XOProceduralAssets.ColSky, Color.white, 14);
+                        _effects.SpawnLightningBolt(cell.x, cell.y);
                     _effects.SpawnTacticalCalloutBanner("STORM TEMPEST!", "Second wave of lightning struck!", XOProceduralAssets.ColSky);
                 }
             }
@@ -476,6 +688,18 @@ namespace XOPlayable.UI
             }
         }
 
+        /// <summary>Natural randomized human-like pacing for AI moves (quick opening snaps + varied mid-game cadence).</summary>
+        private float GetNaturalAIDelaySeconds(bool isFollowUpMove = false)
+        {
+            if (isFollowUpMove) return UnityEngine.Random.Range(0.28f, 0.56f);
+            if (_engine.MoveHistory.Count <= 2) return UnityEngine.Random.Range(0.30f, 0.58f);
+
+            float roll = UnityEngine.Random.value;
+            if (roll < 0.30f) return UnityEngine.Random.Range(0.34f, 0.54f);
+            if (roll < 0.80f) return UnityEngine.Random.Range(0.56f, 0.94f);
+            return UnityEngine.Random.Range(0.96f, 1.38f);
+        }
+
         private IEnumerator AITurnRoutine()
         {
             _store.IsAIThinking = true;
@@ -483,24 +707,34 @@ namespace XOPlayable.UI
             _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
 
             XOBotProfile activeBot = (cfg.Mode == GameMode.VsAI) ? XOProgressionSystem.GetActiveBot() : null;
-            TowerFloorBlind blind = (cfg.Mode == GameMode.TowerClimb) ? XORoguelikeRunManager.GetActiveBlind() : null;
+            TowerFloorBlind blind = cfg.IsTowerAny ? XORoguelikeRunManager.GetActiveBlind() : null;
             XOBotProfile aiProfile = activeBot ?? (blind != null ? XOBossKit.MakeProfile(blind) : null);
             AIDifficulty aiDiff = (cfg.Mode == GameMode.PuzzleStage)
                 ? AIDifficulty.Hard
-                : (cfg.Mode == GameMode.TowerClimb && blind != null) ? blind.difficulty
-                : (activeBot != null ? activeBot.baseDifficulty : cfg.Difficulty);
+                : (cfg.IsTowerAny && blind != null) ? blind.difficulty
+                : cfg.Difficulty;
 
-            while (_engine.State == MatchState.Playing && _engine.CurrentTurn == CellPiece.O)
+            CellPiece aiPiece = _store.GetAIPiece(cfg.Mode);
+            while (_engine.State == MatchState.Playing && _engine.CurrentTurn == aiPiece)
             {
-                yield return new WaitForSeconds(0.32f);
+                yield return new WaitForSeconds(GetNaturalAIDelaySeconds());
 
-                if (!_store.BotUsedCounterSkillThisMatch && cfg.Mode == GameMode.VsAI && activeBot != null)
+                // Boss Core Shatter Stun: Boss skips its move and hands turn back to X!
+                if (cfg.IsTowerAny && _engine.ConsumeBossStunTurn())
+                {
+                    _effects.SpawnTacticalCalloutBanner("BOSS STUNNED!", "Boss Core shattered - enemy skips turn!", XOUIColors.Violet600);
+                    _engine.ForceCurrentTurn(CellPiece.X);
+                    break;
+                }
+
+                // Classic Caro / Strict Caro stays 100% pure board tactics: bots never cast freeze/magic skills in Classic mode!
+                bool isClassicRule = cfg.Variant == XOVariantRule.ClassicCaro || cfg.Variant == XOVariantRule.StrictCaro;
+                if (!isClassicRule && aiPiece == CellPiece.O && !_store.BotUsedCounterSkillThisMatch && cfg.Mode == GameMode.VsAI && activeBot != null)
                 {
                     if (_engine.TryExecuteBotCounterFreeze(activeBot, out XOCellPos frozenCell))
                     {
                         _store.BotUsedCounterSkillThisMatch = true;
-                        _audio.PlaySfx("freeze");
-                        _effects.SpawnCellVFXBurst(frozenCell.x, frozenCell.y, XOUIColors.Sky400, Color.white, 15);
+                        _effects.SpawnIcicleSlam(frozenCell.x, frozenCell.y);
                         _battle.RefreshAllCells(animateLastMove: false);
                         _effects.SpawnTacticalCalloutBanner($"{activeBot.botName.ToUpper()} COUNTER!", "Bot FROZE your open square for 3 turns!", XOUIColors.Sky600);
                         _effects.ShowBotReactionBubble($"{activeBot.botName}: \"{activeBot.PickRandom(activeBot.onBotCounterSkillLines)}\"");
@@ -508,41 +742,65 @@ namespace XOPlayable.UI
                     }
                 }
 
-                if (_engine.TryExecuteGuardianAegis(out XOCellPos _))
+                if (_engine.TryExecuteGuardianAegis(out XOCellPos aegisCell))
                 {
                     _audio.PlaySfx("shield");
+                    _effects.SpawnRelicActivationChain(CaroRelicType.GuardianAegis, aegisCell.x, aegisCell.y, "AEGIS!", XOProceduralAssets.ColLilac);
                     _battle.RefreshAllCells(animateLastMove: false);
+                    _battle.RefreshBattleRelicBar(cfg.Mode);
                     _effects.SpawnTacticalCalloutBanner("GUARDIAN AEGIS!", "Relic auto-froze AI's winning threat for 2 turns!", XOProceduralAssets.ColLilac);
                     yield return new WaitForSeconds(0.45f);
                 }
 
-                if (cfg.Mode == GameMode.TowerClimb && blind != null)
+                // Execute 1-turn telegraphed Boss Intent (non-freeze pre-move attacks like FlameBlade / ThornArmor)
+                if (cfg.IsTowerAny && blind != null && _engine.PendingBossIntentType != BossIntentType.None
+                    && _engine.PendingBossIntentType != BossIntentType.FreezeCell)
                 {
-                    yield return TryExecuteBossEquipmentRoutine(blind, postMove: false);
+                    yield return ResolvePendingBossIntentRoutine(blind);
                 }
 
-                XOCellPos aiMove = _engine.CalculateAIMove(CellPiece.O, aiDiff, aiProfile);
+                XOCellPos aiMove = _engine.CalculateAIMove(aiPiece, aiDiff, aiProfile);
                 if (!aiMove.IsValid) break;
                 ExecuteMove(aiMove.x, aiMove.y);
 
-                if (cfg.Mode == GameMode.TowerClimb && blind != null && _engine.State == MatchState.Playing)
+                if (cfg.IsTowerAny && blind != null && _engine.State == MatchState.Playing)
                 {
                     if (XOBossKit.IsDoubleMoveDue(blind, _engine.MoveHistory.Count))
                     {
-                        _audio.PlaySfx("lightning");
                         _effects.SpawnTacticalCalloutBanner("THUNDER HAMMER!", $"{blind.bossName} triggers a lightning DOUBLE MOVE!", XOProceduralAssets.ColSun);
-                        yield return new WaitForSeconds(0.35f);
+                        yield return new WaitForSeconds(GetNaturalAIDelaySeconds(isFollowUpMove: true));
                         XOCellPos extraMove = _engine.CalculateAIMove(CellPiece.O, aiDiff, aiProfile);
                         if (extraMove.IsValid)
                         {
+                            _effects.SpawnLightningBolt(extraMove.x, extraMove.y);
                             _engine.ForceCurrentTurn(CellPiece.O);
                             ExecuteMove(extraMove.x, extraMove.y);
                         }
                     }
 
-                    // Frost Staff / Omni Crown cast AFTER the boss has moved, so the frozen cell only hampers the player.
-                    if (_engine.State == MatchState.Playing)
-                        yield return TryExecuteBossEquipmentRoutine(blind, postMove: true);
+                    // Resolve telegraphed FreezeCell AFTER Boss moves so thawed square favors the player!
+                    if (_engine.State == MatchState.Playing && _engine.PendingBossIntentType == BossIntentType.FreezeCell)
+                    {
+                        yield return ResolvePendingBossIntentRoutine(blind);
+                    }
+
+                    // Telegraph next Boss Intent 1 turn in advance so the player can read & counter it!
+                    if (_engine.State == MatchState.Playing
+                        && _engine.PendingBossIntentType == BossIntentType.None
+                        && XOBossKit.CanUseSkill(blind, _store.BotSkillUses, _store.BotLastSkillPly, _engine.MoveHistory.Count))
+                    {
+                        if (_engine.TryPrepareBossIntent(blind.botEquipment))
+                        {
+                            _audio.PlaySfx("bot_chat");
+                            _battle.RefreshAllCells(animateLastMove: false);
+                            string intentWarn = _engine.PendingBossIntentType == BossIntentType.FreezeCell
+                                ? "Boss aims Frost Staff at the glowing square! Occupy it to counter!"
+                                : (_engine.PendingBossIntentType == BossIntentType.FlameBomb
+                                    ? "Boss locks Flame Blade onto your X stone! Win before it detonates!"
+                                    : "Boss aims Thorn Rock at the marked square! Occupy it to counter!");
+                            _effects.ShowBotReactionBubble($"{blind.bossName}: \"{intentWarn}\"");
+                        }
+                    }
                 }
             }
 
@@ -550,15 +808,50 @@ namespace XOPlayable.UI
             if (_engine.State == MatchState.Playing)
             {
                 RefreshOracleCompassHint(cfg.Mode);
-                if (cfg.Mode == GameMode.TowerClimb && _store.ActiveHintCell.IsValid)
+                if (cfg.IsTowerAny && _store.ActiveHintCell.IsValid)
                     _battle.RefreshAllCells(animateLastMove: false);
                 _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
             }
         }
 
+        private IEnumerator ResolvePendingBossIntentRoutine(TowerFloorBlind blind)
+        {
+            if (_engine.TryExecutePendingBossIntent(out BossIntentType execType, out XOCellPos targetCell, out bool countered))
+            {
+                RecordBossSkillUse();
+                if (execType == BossIntentType.FreezeCell)
+                {
+                    _effects.SpawnIcicleSlam(targetCell.x, targetCell.y);
+                    _effects.SpawnTacticalCalloutBanner($"{blind.bossName.ToUpper()} FROST!", "Frost Staff FROZE the marked square!", XOProceduralAssets.ColSky);
+                }
+                else if (execType == BossIntentType.FlameBomb)
+                {
+                    _effects.SpawnMeteorStrike(targetCell.x, targetCell.y);
+                    _effects.SpawnTacticalCalloutBanner($"{blind.bossName.ToUpper()} METEOR!", "Flame Blade incinerated the marked X stone!", XOProceduralAssets.ColCoral);
+                }
+                else if (execType == BossIntentType.ThornRock)
+                {
+                    _audio.PlaySfx("shatter_crunch");
+                    _effects.ShakeBoard(0.26f, 10f);
+                    _effects.SpawnCellVFXBurst(targetCell.x, targetCell.y, XOUIColors.Amber500, XOProceduralAssets.ColMuted, 22);
+                    _effects.SpawnTacticalCalloutBanner($"{blind.bossName.ToUpper()} THORN!", "Thorn Armor dropped a Rock on the marked square!", XOProceduralAssets.ColMuted);
+                }
+                _battle.RefreshAllCells(animateLastMove: false);
+                yield return new WaitForSeconds(0.42f);
+            }
+            else if (countered)
+            {
+                RecordBossSkillUse();
+                _audio.PlaySfx("shield");
+                _effects.SpawnTacticalCalloutBanner("INTENT COUNTERED!", "You blocked the Boss's telegraphed attack!", XOProceduralAssets.ColMint);
+                _battle.RefreshAllCells(animateLastMove: false);
+                yield return new WaitForSeconds(0.32f);
+            }
+        }
+
         private void RefreshOracleCompassHint(GameMode mode)
         {
-            if (mode == GameMode.TowerClimb
+            if ((mode == GameMode.TowerClimb || mode == GameMode.Tower2)
                 && _engine.State == MatchState.Playing
                 && _engine.CurrentTurn == CellPiece.X
                 && XORoguelikeRunManager.HasRelic(CaroRelicType.BountyHunter))

@@ -32,7 +32,8 @@ namespace XOPlayable.Core
         VsAI = 0,
         TwoPlayerLocal = 1,
         PuzzleStage = 2,
-        TowerClimb = 3
+        TowerClimb = 3,
+        Tower2 = 4
     }
 
     public enum AIDifficulty
@@ -109,7 +110,25 @@ namespace XOPlayable.Core
         BulwarkIdol,    // bosses -40 Elo per Defence relic owned
         MerchantCrown,  // +10% floor rewards per Economy relic owned
         CartographerEye,// +1 gold tile per Terrain relic owned
-        EmberBrand      // +1 hand per floor cleared since equipped (max 8); lost progress on a lost heart
+        EmberBrand,     // +1 hand per floor cleared since equipped (max 8); lost progress on a lost heart
+        MirrorPrism,    // SLOT ORDER: copies the relic directly to its right
+        OverclockCoil,  // SLOT ORDER: relic in Slot #1 triggers twice per match (+1 extra-turn cap)
+        DominoGauntlet, // RULE-BENDER: once/match, pushes an adjacent Boss piece 1 cell backward
+        TorusRing,      // RULE-BENDER: your X lines wrap around left <-> right board edges
+        PhantomBridge,  // RULE-BENDER: once/match, 1-gap bridge (XX_XX / X_XXX) manifests a Phantom X to win
+        BloodPact,      // HIGH-RISK PACT: both sides win with 4-in-a-row; +100% floor coins
+        CrossSigil,     // SHAPE (+): 5 X in a '+' deals 90 DMG, grants +1 Extra Turn & clears the '+'
+        XBladeCrest,    // SHAPE (X): 5 X in a diagonal 'X' deals 110 CRIT DMG, shatters 1 O & clears
+        BastionSquare,  // SHAPE (2x2): 4 X in a 2x2 block grants +25 Shield, 35 DMG & clears
+        EncircleRing    // SHAPE (Go): 4 X orthogonally surrounding an O devours it, 85 DMG & +12 HP
+    }
+
+    public enum BossIntentType
+    {
+        None = 0,
+        FreezeCell = 1,
+        FlameBomb = 2,
+        ThornRock = 3
     }
 
     public enum BossBlindType

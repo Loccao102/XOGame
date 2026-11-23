@@ -20,10 +20,10 @@ namespace XOPlayable.Tests
 
         private static XOBotProfile Boss(int elo = 2000) => new XOBotProfile { eloRating = elo, baseDifficulty = AIDifficulty.Boss };
 
-        [Test] public void Catalog_HasFifteenSequentialFloors_WithRisingBossElo()
+        [Test] public void Catalog_HasTenSequentialFloors_WithRisingBossElo()
         {
             var f = XORoguelikeCatalog.FloorBlinds;
-            Assert.AreEqual(15, f.Length);
+            Assert.AreEqual(10, f.Length);
             Assert.AreEqual(f.Length, XORoguelikeCatalog.FloorCount);
             for (int i = 0; i < f.Length; i++) Assert.AreEqual(i + 1, f[i].floorNumber);
             for (int i = 5; i < f.Length; i++) Assert.IsTrue(f[i].bossElo >= f[i - 1].bossElo, $"floor {i + 1} elo drops");
@@ -124,7 +124,7 @@ namespace XOPlayable.Tests
 
         [Test] public void EveryFloor_HasAHandLimit_SoTowerCannotDraw()
         {
-            var run = new XORoguelikeRunState();
+            var run = new XORoguelikeRunState(new XOMemoryStorage());
             foreach (var f in XORoguelikeCatalog.FloorBlinds)
             {
                 int limit = run.GetMoveLimit(f);
@@ -157,11 +157,11 @@ namespace XOPlayable.Tests
                 var frost = new TowerFloorBlind { botEquipment = BotEquipmentType.FrostStaff };
                 Assert.IsTrue(XOBossOmens.Roll(seed, 8, frost) != BossOmen.Hasty, "Hasty needs double moves");
 
-                if (XOBossOmens.Roll(seed, 15, XORoguelikeCatalog.GetFloorBlind(15)) != BossOmen.None) lateHits++;
+                if (XOBossOmens.Roll(seed, 10, XORoguelikeCatalog.GetFloorBlind(10)) != BossOmen.None) lateHits++;
                 if (XOBossOmens.Roll(seed, 3, XORoguelikeCatalog.GetFloorBlind(3)) != BossOmen.None) earlyHits++;
             }
             Assert.IsTrue(lateHits > earlyHits * 1.5f, $"late {lateHits} vs early {earlyHits}");
-            Assert.IsTrue(lateHits > n * 0.7f, $"floor 15 omen rate {lateHits}/{n}");
+            Assert.IsTrue(lateHits > n * 0.7f, $"floor 10 omen rate {lateHits}/{n}");
         }
 
         [Test] public void Omens_ModifyACopy_NeverTheCatalog()
@@ -195,11 +195,11 @@ namespace XOPlayable.Tests
         {
             var run = new XORoguelikeRunState();
             run.StartNewRun(54321);
-            run.CurrentFloor = 12;
+            run.CurrentFloor = 8;
             var a = run.GetActiveBlind();
             Assert.IsTrue(ReferenceEquals(a, run.GetActiveBlind()));
             Assert.AreEqual(a.blindName.Contains("Omen"), run.GetActiveOmen() != BossOmen.None);
-            Assert.AreEqual(12, a.floorNumber);
+            Assert.AreEqual(8, a.floorNumber);
         }
 
         [Test] public void BossTuning_GrowsMonotonicallyWithElo()
@@ -637,6 +637,251 @@ namespace XOPlayable.Tests
             run.ResetMatchState(); // only ChronoPocket equipped, so TheArm disables it
             Assert.AreEqual(CaroRelicType.ChronoPocket, run.DisabledRelicThisMatch);
             Assert.AreEqual(0, run.FreeUndosRemainingThisMatch);
+        }
+
+        [Test] public void TorusRing_WrapsHorizontalWinLineAcrossBoardEdges()
+        {
+            var e = TowerEngine(CaroRelicType.TorusRing);
+            // Place X on cols 13, 14, 0, 1, 2 of row 5 -> horizontal wrap-around 5-in-a-row!
+            P(e, 5, 13); P(e, 0, 0);
+            P(e, 5, 14); P(e, 0, 1);
+            P(e, 5, 0);  P(e, 0, 2);
+            P(e, 5, 1);  P(e, 0, 3);
+            P(e, 5, 2);
+            Assert.AreEqual(MatchState.XWon, e.State);
+            Assert.AreEqual(5, e.WinningCells.Count);
+        }
+
+        [Test] public void PhantomBridge_ManifestsSingleGapOncePerMatchToWin()
+        {
+            var e = TowerEngine(CaroRelicType.PhantomBridge);
+            // Build XX_XX on row 7: (7,4), (7,5), gap (7,6), (7,7), (7,8)
+            P(e, 7, 4); P(e, 0, 0);
+            P(e, 7, 5); P(e, 0, 1);
+            P(e, 7, 7); P(e, 0, 2);
+            PlaceResult res = e.TryPlace(7, 8);
+            Assert.IsTrue(res.Placed);
+            Assert.AreEqual(MatchState.XWon, e.State);
+            Assert.AreEqual(CaroRelicType.PhantomBridge, res.TriggeredRelic);
+            Assert.AreEqual(CellPiece.X, e.Board[7, 6], "Phantom X manifested in gap");
+        }
+
+        [Test] public void DominoGauntlet_PushesAdjacentBossStoneBackward()
+        {
+            var e = TowerEngine(CaroRelicType.DominoGauntlet);
+            P(e, 0, 0); // X
+            P(e, 7, 7); // O at (7,7)
+            PlaceResult res = e.TryPlace(7, 6); // X at (7,6) pushes O from (7,7) to (7,8)!
+            Assert.IsTrue(res.Placed);
+            Assert.AreEqual(CaroRelicType.DominoGauntlet, res.TriggeredRelic);
+            Assert.AreEqual(CellPiece.Empty, e.Board[7, 7]);
+            Assert.AreEqual(CellPiece.O, e.Board[7, 8]);
+        }
+
+        [Test] public void BloodPact_LowersWinLengthToFour_AndDoublesFloorCoins()
+        {
+            var e = TowerEngine(CaroRelicType.BloodPact);
+            Assert.AreEqual(4, e.WinLength);
+            P(e, 6, 4); P(e, 0, 0);
+            P(e, 6, 5); P(e, 0, 1);
+            P(e, 6, 6); P(e, 0, 2);
+            P(e, 6, 7);
+            Assert.AreEqual(MatchState.XWon, e.State);
+            Assert.AreEqual(100, XORelicArchetypes.RewardPercent(Has(CaroRelicType.BloodPact)));
+        }
+
+        [Test] public void SlotOrder_MirrorPrism_OverclockCoil_AndMoveRelicSlot()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(88888);
+            run.EquipRelic(CaroRelicType.TwinThreat);     // Slot 0
+            run.EquipRelic(CaroRelicType.MirrorPrism);    // Slot 1
+            run.EquipRelic(CaroRelicType.Hourglass);      // Slot 2 (mirrored by MirrorPrism!)
+            run.EquipRelic(CaroRelicType.OverclockCoil);  // Slot 3 (overclocks Slot 0!)
+
+            Assert.IsTrue(run.IsMirroredByPrism(CaroRelicType.Hourglass, true));
+            Assert.AreEqual(2, run.GetRelicMaxCharges(CaroRelicType.TwinThreat, true), "Overclock Coil doubles Slot #1 charges");
+            Assert.AreEqual(3, run.EffectiveExtraTurnCap(true), "Overclock Coil raises extra-turn cap by +1");
+            Assert.AreEqual(36, run.GetMoveLimit(new TowerFloorBlind { maxPlayerMoves = 20 }), "Hourglass +8 doubled to +16 by MirrorPrism");
+
+            Assert.IsTrue(run.MoveRelicSlot(2, 0));
+            Assert.AreEqual(CaroRelicType.Hourglass, run.EquippedRelics[0]);
+            Assert.IsFalse(run.IsMirroredByPrism(CaroRelicType.Hourglass, true));
+        }
+
+        [Test] public void BossCore_SurroundThreeOrthogonalSides_ShattersAndStunsBoss()
+        {
+            var e = TowerEngine();
+            Assert.IsTrue(e.SpawnBossCore(7, 7));
+            Assert.IsTrue(e.IsBossCoreCell(7, 7));
+            Assert.IsFalse(e.BombDestroyPiece(7, 7, CellPiece.O), "Boss Core is immune to direct Bomb");
+
+            P(e, 6, 7); P(e, 0, 0); // North
+            P(e, 8, 7); P(e, 0, 1); // South
+            PlaceResult shatter = e.TryPlace(7, 6); // West -> 3rd orthogonal neighbor shatters Core!
+            Assert.IsTrue(shatter.BossCoreShattered);
+            Assert.IsTrue(e.BossCoreShattered);
+            Assert.AreEqual(CellPiece.Empty, e.Board[7, 7]);
+            Assert.AreEqual(1, e.BossStunnedTurns);
+            Assert.AreEqual(CellPiece.X, e.CurrentTurn, "Immediate bonus turn granted");
+            Assert.IsTrue(e.ConsumeBossStunTurn());
+            Assert.AreEqual(0, e.BossStunnedTurns);
+        }
+
+        [Test] public void BossIntent_TelegraphsAndFizzlesWhenPlayerCounters()
+        {
+            var e = TowerEngine();
+            P(e, 7, 5); P(e, 0, 0);
+            P(e, 7, 6); P(e, 0, 1);
+            P(e, 7, 7); // X open three -> Boss telegraphs FrostStaff on (7,4) or (7,8)
+            Assert.IsTrue(e.TryPrepareBossIntent(BotEquipmentType.FrostStaff));
+            Assert.AreEqual(BossIntentType.FreezeCell, e.PendingBossIntentType);
+            XOCellPos target = e.PendingBossIntentCell;
+            Assert.IsTrue(target.IsValid);
+
+            // Player occupies the telegraphed square to counter it!
+            e.ForceCurrentTurn(CellPiece.X);
+            P(e, target.x, target.y);
+
+            bool executed = e.TryExecutePendingBossIntent(out BossIntentType execType, out _, out bool countered);
+            Assert.IsFalse(executed);
+            Assert.IsTrue(countered, "Occupying telegraphed cell counters Boss Intent");
+            Assert.AreEqual(BossIntentType.FreezeCell, execType);
+        }
+
+        [Test] public void EconomySetBonus_GoldenInterest_GrantsHandsFromCoins()
+        {
+            var run = new XORoguelikeRunState();
+            run.StartNewRun(77777);
+            run.EquipRelic(CaroRelicType.AlchemistStone);
+            run.EquipRelic(CaroRelicType.KnightStep);
+            run.EquipRelic(CaroRelicType.MerchantCrown);
+            var blind = new TowerFloorBlind { maxPlayerMoves = 25 };
+            Assert.AreEqual(25, run.GetMoveLimit(blind, currentCoins: 0));
+            Assert.AreEqual(28, run.GetMoveLimit(blind, currentCoins: 650), "+3 hands for 650 coins");
+            Assert.AreEqual(29, run.GetMoveLimit(blind, currentCoins: 2000), "Capped at +4 bonus hands");
+        }
+
+        [Test] public void Tower2_FiveInARow_DealsBossDamage_ClearsLine_AndContinuesUntilBossKO()
+        {
+            var run = new XORoguelikeRunState(new XOMemoryStorage(), "T2Test_", isTower2: true);
+            run.StartNewRun(12345);
+            run.CurrentFloor = 5; // 265 Boss HP
+            run.ResetMatchState();
+            Assert.AreEqual(265, run.BossHp);
+            Assert.AreEqual(100, run.PlayerHp);
+            Assert.IsTrue(run.EquippedRelics.Contains(CaroRelicType.CrossSigil), "Tower 2.0 starts with Cross Sigil (+)");
+
+            var e = new XOCaroEngine(15, 5);
+            e.Initialize(15, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: true, runContext: run);
+            e.IsTower2Combat = true;
+
+            // Connect 5 X horizontally on row 7 (cols 3..7) -> deals 160 DMG, Boss survives with 105 HP, 5 stones clear!
+            P(e, 7, 3); P(e, 0, 0);
+            P(e, 7, 4); P(e, 0, 1);
+            P(e, 7, 5); P(e, 0, 2);
+            P(e, 7, 6); P(e, 0, 3);
+            long atk = e.EvaluatePoint(7, 7, CellPiece.X);
+            long def = e.EvaluatePoint(7, 7, CellPiece.O);
+            PlaceResult pr = e.TryPlace(7, 7);
+            Tower2CombatOutcome cbt = XOTower2Combat.ResolvePlayerMove(e, run, pr, atk, def);
+
+            Assert.IsTrue(cbt.IsFinisher);
+            Assert.AreEqual(160, cbt.FinalDamage);
+            Assert.AreEqual(105, run.BossHp);
+            Assert.AreEqual(MatchState.Playing, e.State, "Boss still alive so match continues!");
+            Assert.AreEqual(CellPiece.Empty, e.Board[7, 5], "Winning 5 stones cleared off board (1.A)!");
+        }
+
+        [Test] public void Tower2_CrossSigilPlusShape_DealsDamage_GrantsExtraTurn_AndClears()
+        {
+            var run = new XORoguelikeRunState(new XOMemoryStorage(), "T2Cross_", isTower2: true);
+            run.StartNewRun(22222);
+            run.ResetMatchState(); // F1 Boss = 120 HP, CrossSigil pre-equipped!
+
+            var e = new XOCaroEngine(15, 5);
+            e.Initialize(15, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: true, runContext: run);
+            e.IsTower2Combat = true;
+
+            // Build '+' shape centered at (7,7): (6,7), (8,7), (7,6), (7,8), then place (7,7)
+            P(e, 6, 7); P(e, 0, 0);
+            P(e, 8, 7); P(e, 0, 1);
+            P(e, 7, 6); P(e, 0, 2);
+            P(e, 7, 8); P(e, 0, 3);
+            PlaceResult pr = e.TryPlace(7, 7);
+            Tower2CombatOutcome cbt = XOTower2Combat.ResolvePlayerMove(e, run, pr, 0, 0);
+
+            Assert.IsTrue(cbt.IsShapeCapture);
+            Assert.AreEqual(CaroRelicType.CrossSigil, cbt.TriggeredRelic);
+            Assert.IsTrue(cbt.GrantedExtraTurn);
+            Assert.AreEqual(CellPiece.X, e.CurrentTurn, "Sacred Cross (+) grants +1 Extra Turn!");
+            Assert.AreEqual(90, cbt.FinalDamage);
+            Assert.AreEqual(30, run.BossHp);
+            Assert.AreEqual(CellPiece.Empty, e.Board[7, 7], "'+' stones cleared cleanly!");
+        }
+
+        [Test] public void Tower2_XBlade_BastionSquare_EncircleRing_AndLastStand()
+        {
+            var run = new XORoguelikeRunState(new XOMemoryStorage(), "T2Shapes_", isTower2: true);
+            run.StartNewRun(33333);
+            run.EquippedRelics.Clear();
+            run.EquipRelic(CaroRelicType.XBladeCrest);
+            run.EquipRelic(CaroRelicType.BastionSquare);
+            run.EquipRelic(CaroRelicType.EncircleRing);
+            run.CurrentFloor = 8; // 410 Boss HP
+            run.ResetMatchState();
+
+            var e = new XOCaroEngine(15, 5);
+            e.Initialize(15, 5, spawnSpecialTiles: false, variant: XOVariantRule.ClassicCaro, isTowerClimb: true, runContext: run);
+            e.IsTower2Combat = true;
+
+            // 1. Bastion Square (2x2) at (2,2)-(3,3) -> +25 Shield, 35 DMG, clears 2x2
+            P(e, 2, 2); P(e, 14, 0);
+            P(e, 2, 3); P(e, 14, 1);
+            P(e, 3, 2); P(e, 14, 2);
+            PlaceResult sqPr = e.TryPlace(3, 3);
+            Tower2CombatOutcome sq = XOTower2Combat.ResolvePlayerMove(e, run, sqPr, 0, 0);
+            Assert.AreEqual(CaroRelicType.BastionSquare, sq.TriggeredRelic);
+            Assert.AreEqual(25, run.PlayerShield);
+            Assert.AreEqual(CellPiece.Empty, e.Board[2, 2]);
+
+            // 2. X-Blade Crest (X) centered at (7,7) -> 110 CRIT DMG, clears X
+            e.ForceCurrentTurn(CellPiece.X); P(e, 6, 6);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 6, 8);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 8, 6);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 8, 8);
+            e.ForceCurrentTurn(CellPiece.X);
+            PlaceResult xPr = e.TryPlace(7, 7);
+            Tower2CombatOutcome xb = XOTower2Combat.ResolvePlayerMove(e, run, xPr, 0, 0);
+            Assert.AreEqual(CaroRelicType.XBladeCrest, xb.TriggeredRelic);
+            Assert.AreEqual(110, xb.FinalDamage);
+
+            // 3. Encircle Ring (Go) around O at (10,10) -> devours O, 85 DMG, +12 HP
+            run.PlayerHp = 60;
+            e.ForceCurrentTurn(CellPiece.O); P(e, 10, 10);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 9, 10);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 11, 10);
+            e.ForceCurrentTurn(CellPiece.X); P(e, 10, 9);
+            e.ForceCurrentTurn(CellPiece.X);
+            PlaceResult goPr = e.TryPlace(10, 11);
+            Tower2CombatOutcome go = XOTower2Combat.ResolvePlayerMove(e, run, goPr, 0, 0);
+            Assert.AreEqual(CaroRelicType.EncircleRing, go.TriggeredRelic);
+            Assert.AreEqual(CellPiece.Empty, e.Board[10, 10], "Surrounded O devoured!");
+            Assert.AreEqual(72, run.PlayerHp);
+
+            // 4. Last Stand: Boss 5-in-a-row deals fatal blow while HP > 1 -> survives at 1 HP!
+            run.PlayerHp = 10;
+            run.PlayerShield = 0;
+            e.ForceCurrentTurn(CellPiece.O); P(e, 12, 1);
+            e.ForceCurrentTurn(CellPiece.O); P(e, 12, 2);
+            e.ForceCurrentTurn(CellPiece.O); P(e, 12, 3);
+            e.ForceCurrentTurn(CellPiece.O); P(e, 12, 4);
+            e.ForceCurrentTurn(CellPiece.O);
+            PlaceResult bossWin = e.TryPlace(12, 5);
+            Tower2CombatOutcome bossHit = XOTower2Combat.ResolveBossMove(e, run, bossWin, 8);
+            Assert.IsTrue(bossHit.TriggeredLastStand);
+            Assert.AreEqual(1, run.PlayerHp);
+            Assert.AreEqual(MatchState.Playing, e.State);
         }
     }
 }

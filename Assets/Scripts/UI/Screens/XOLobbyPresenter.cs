@@ -33,14 +33,22 @@ namespace XOPlayable.UI
         private Text _rankTitleText;
         private Image _rankBadgeImg;
         private GameObject _streakChipObj;
+        private RectTransform _streakChipRT;
         private Text _streakBadgeText;
         private GameObject _chestChipObj;
+        private RectTransform _chestChipRT;
+        private GameObject _homeBtnObj;
+        private RectTransform _homeBtnRT;
         private Text _chestBadgeText;
         private Image _chestFillImg;
         private XOPulseAnim _chestIconPulse;
         private Button _soundBtn;
+        private RectTransform _soundBtnRT;
         private Image _soundIconImg;
+        private RectTransform _guideBtnRT;
+        private Text _guideBtnText;
         private Button _installBtn;
+        private RectTransform _installBtnRT;
 
         // Lobby body. Everything lives in a nominal-size frame (1080x1920 portrait, 1920x1080 landscape)
         // that is positioned with top-left pixel coordinates and scaled to fit the viewport.
@@ -62,6 +70,9 @@ namespace XOPlayable.UI
         private RectTransform _settingsPillRT;
         private RectTransform _missionRT;
         private readonly RectTransform[] _tileRTs = new RectTransform[3];
+        private readonly RectTransform[] _tileIconRTs = new RectTransform[3];
+        private readonly Text[] _tileLabels = new Text[3];
+        private RectTransform _playTagRT;
         private Text _playModeTagText;
         private Text _towerCtaTitleText;
         private Text _towerCtaSubText;
@@ -71,12 +82,18 @@ namespace XOPlayable.UI
         private Image _spinDotImg;
         private XOPulseAnim _spinDotPulse;
         private Image _missionRewardPillImg;
+        private RectTransform _missionRewardPillRT;
         private Text _missionLabelText;
         private Text _missionRewardText;
+        private RectTransform _mygBadgeRT;
+        private Image _mygBadgeBgImg;
+        private Text _mygByText;
+        private Image _mygLogoImg;
         private Text _playCtaBtnText;
         private Text _playCtaSubText;
         private Button _modePillBtn;
         private Vector2 _frameSize = new Vector2(1080f, 1920f);
+        private bool _lastIsLandscape;
         private bool IsTower2Visible => _store != null && _store.ShowTower2;
 
         private readonly Action _onPlayNow;
@@ -167,6 +184,7 @@ namespace XOPlayable.UI
             GameObject streakObj = XOUIBuilder.CreateUIObject("StreakChip", _sharedHeaderRT);
             _streakChipObj = streakObj;
             RectTransform stRT = streakObj.GetComponent<RectTransform>();
+            _streakChipRT = stRT;
             stRT.SetAnchor(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f));
             stRT.anchoredPosition = new Vector2(inset + 258f + 12f + 102f, 0f);
             stRT.sizeDelta = new Vector2(204f, 90f);
@@ -184,12 +202,13 @@ namespace XOPlayable.UI
             _streakBadgeText.rectTransform.offsetMax = new Vector2(-10f, -2f);
             _streakBadgeText.color = XOUIColors.Amber700;
 
-            // Right: install (optional), sound, guide, lobby-only chest.
+            // Right: install (optional), sound, guide, lobby-only chest / battle-only home.
             float right = inset;
             if (showStoreInstallButton)
             {
                 _installBtn = XOUIBuilder.Create3DButton(_sharedHeaderRT, _font, "GET", new Vector2(104f, 90f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 30);
                 RectTransform instRT = _installBtn.GetComponent<RectTransform>();
+                _installBtnRT = instRT;
                 instRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f));
                 instRT.anchoredPosition = new Vector2(-(right + 52f), 0f);
                 _installBtn.onClick.AddListener(() => XOPlayableAdsBridge.Instance?.TriggerInstallCTA());
@@ -199,6 +218,7 @@ namespace XOPlayable.UI
             _soundBtn = XOUIBuilder.Create3DButton(_sharedHeaderRT, _font, "", new Vector2(88f, 90f), Color.white, XOProceduralAssets.ColInk, 18);
             _soundBtn.name = "SoundButton";
             RectTransform sndRT = _soundBtn.GetComponent<RectTransform>();
+            _soundBtnRT = sndRT;
             sndRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f));
             sndRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
             _soundIconImg = XOUIBuilder.CreateIconImage(sndRT, XOProceduralAssets.IconSoundOn, new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), new Vector2(52f, 52f));
@@ -212,15 +232,29 @@ namespace XOPlayable.UI
             Button guideBtn = XOUIBuilder.Create3DButton(_sharedHeaderRT, _font, "?", new Vector2(88f, 90f), XOUIColors.Sky100, XOUIColors.Sky600, 42);
             guideBtn.name = "GuideButton";
             RectTransform gdRT = guideBtn.GetComponent<RectTransform>();
+            _guideBtnRT = gdRT;
+            _guideBtnText = guideBtn.GetComponentInChildren<Text>();
             gdRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f));
             gdRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
             guideBtn.onClick.AddListener(() => onOpenGuide?.Invoke());
             right += 88f + 10f;
 
+            Button homeBtn = XOUIBuilder.Create3DButton(_sharedHeaderRT, _font, "", new Vector2(88f, 90f), Color.white, XOProceduralAssets.ColInk, 18);
+            homeBtn.name = "HomeButton";
+            _homeBtnObj = homeBtn.gameObject;
+            RectTransform hmRT = homeBtn.GetComponent<RectTransform>();
+            _homeBtnRT = hmRT;
+            hmRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f));
+            hmRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
+            XOUIBuilder.CreateIconImage(hmRT, XOProceduralAssets.IconHome, new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), new Vector2(52f, 52f));
+            homeBtn.onClick.AddListener(() => onHomeClicked?.Invoke());
+            _homeBtnObj.SetActive(false);
+
             Button chestBtn = XOUIBuilder.CreateIcon3DButton(_sharedHeaderRT, _font, XOProceduralAssets.IconChest, "0/3", new Vector2(182f, 90f), XOUIColors.Violet200, XOUIColors.Violet800, 34);
             chestBtn.name = "ChestChip";
             _chestChipObj = chestBtn.gameObject;
             RectTransform chRT = chestBtn.GetComponent<RectTransform>();
+            _chestChipRT = chRT;
             chRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f));
             chRT.anchoredPosition = new Vector2(-(right + 91f), 0f);
             _chestBadgeText = chestBtn.GetComponentInChildren<Text>();
@@ -242,11 +276,74 @@ namespace XOPlayable.UI
             return _sharedHeaderRT;
         }
 
-        /// <summary>Declutters the top header during Battle by hiding Lobby-only Streak and Chest chips.</summary>
+        /// <summary>Aligns the shared header flush left/right with content below and scales mobile portrait typography.</summary>
+        public void ApplyHeaderLayout(float sideInset, bool isLandscape)
+        {
+            float coinW = isLandscape ? 258f : 286f;
+            float coinH = isLandscape ? 90f : 94f;
+            if (CoinChipRT != null)
+            {
+                CoinChipRT.sizeDelta = new Vector2(coinW, coinH);
+                CoinChipRT.anchoredPosition = new Vector2(sideInset + coinW * 0.5f, 0f);
+            }
+            if (_streakChipRT != null)
+            {
+                _streakChipRT.sizeDelta = new Vector2(isLandscape ? 204f : 220f, coinH);
+                _streakChipRT.anchoredPosition = new Vector2(sideInset + coinW + 12f + (isLandscape ? 102f : 110f), 0f);
+            }
+
+            float right = sideInset;
+            if (_installBtnRT != null && _installBtn != null && _installBtn.gameObject.activeSelf)
+            {
+                _installBtnRT.anchoredPosition = new Vector2(-(right + 52f), 0f);
+                right += 104f + 10f;
+            }
+            if (_soundBtnRT != null)
+            {
+                _soundBtnRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
+                right += 88f + 10f;
+            }
+            if (_guideBtnRT != null)
+            {
+                _guideBtnRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
+                right += 88f + 10f;
+            }
+            if (_homeBtnRT != null) _homeBtnRT.anchoredPosition = new Vector2(-(right + 44f), 0f);
+            if (_chestChipRT != null)
+            {
+                float chestW = isLandscape ? 182f : 200f;
+                float chestH = isLandscape ? 90f : 94f;
+                _chestChipRT.sizeDelta = new Vector2(chestW, chestH);
+                _chestChipRT.anchoredPosition = new Vector2(-(right + chestW * 0.5f), 0f);
+            }
+
+            if (_coinsText != null)
+            {
+                _coinsText.fontSize = isLandscape ? 38 : 48;
+                _coinsText.resizeTextMinSize = isLandscape ? 22 : 28;
+                _coinsText.resizeTextMaxSize = isLandscape ? 38 : 48;
+            }
+            if (_guideBtnText != null) _guideBtnText.fontSize = isLandscape ? 42 : 52;
+            if (_streakBadgeText != null)
+            {
+                _streakBadgeText.fontSize = isLandscape ? 29 : 38;
+                _streakBadgeText.resizeTextMinSize = isLandscape ? 18 : 24;
+                _streakBadgeText.resizeTextMaxSize = isLandscape ? 29 : 38;
+            }
+            if (_chestBadgeText != null)
+            {
+                _chestBadgeText.fontSize = isLandscape ? 34 : 42;
+                _chestBadgeText.resizeTextMinSize = isLandscape ? 20 : 26;
+                _chestBadgeText.resizeTextMaxSize = isLandscape ? 34 : 42;
+            }
+        }
+
+        /// <summary>Declutters the top header during Battle by hiding Lobby-only Streak and Chest chips and showing Battle Home.</summary>
         public void SetBattleMode(bool isBattle)
         {
             if (_streakChipObj != null) _streakChipObj.SetActive(!isBattle);
             if (_chestChipObj != null) _chestChipObj.SetActive(!isBattle);
+            if (_homeBtnObj != null) _homeBtnObj.SetActive(isBattle);
         }
 
         /// <summary>Builds the full minimalist Lobby screen hierarchy.</summary>
@@ -266,6 +363,7 @@ namespace XOPlayable.UI
             BuildPills();
             BuildMissionStrip();
             BuildTiles();
+            BuildBrandFooter();
 
             ApplyTheme(_store.ActiveTheme);
         }
@@ -328,7 +426,7 @@ namespace XOPlayable.UI
             _playCtaRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
             playBtn.onClick.AddListener(() => _onPlayNow?.Invoke());
 
-            Image playStar = XOUIBuilder.CreateIconImage(_playCtaRT, XOProceduralAssets.IconNewGame, new Vector2(0f, 0.5f), new Vector2(84f, 5f), new Vector2(96f, 96f));
+            Image playStar = XOUIBuilder.CreateIconImage(_playCtaRT, XOProceduralAssets.IconNewGame, new Vector2(0f, 0.5f), new Vector2(74f, 5f), new Vector2(92f, 92f));
             XOPulseAnim playPulse = playStar.gameObject.AddComponent<XOPulseAnim>();
             playPulse.scaleAmount = 0.08f;
             playPulse.tiltDegrees = 6f;
@@ -357,6 +455,7 @@ namespace XOPlayable.UI
 
             GameObject tagPill = XOUIBuilder.CreateUIObject("PlayModeTag", _playCtaRT);
             RectTransform tagRT = tagPill.GetComponent<RectTransform>();
+            _playTagRT = tagRT;
             tagRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
             tagRT.anchoredPosition = new Vector2(-22f, 5f);
             tagRT.sizeDelta = new Vector2(154f, 64f);
@@ -503,40 +602,44 @@ namespace XOPlayable.UI
         {
             if (fullWidth)
             {
+                bool isPortrait = !_lastIsLandscape;
                 if (_towerIconRT != null)
                 {
                     _towerIconRT.SetAnchor(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f));
-                    _towerIconRT.anchoredPosition = new Vector2(84f, 5f);
-                    _towerIconRT.sizeDelta = new Vector2(96f, 96f);
+                    _towerIconRT.anchoredPosition = new Vector2(74f, 5f);
+                    _towerIconRT.sizeDelta = new Vector2(92f, 92f);
                 }
                 if (_towerCtaTitleText != null)
                 {
                     _towerCtaTitleText.rectTransform.anchorMin = new Vector2(0f, 0.44f);
                     _towerCtaTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
-                    _towerCtaTitleText.rectTransform.offsetMin = new Vector2(156f, 2f);
-                    _towerCtaTitleText.rectTransform.offsetMax = new Vector2(-190f, -12f);
-                    _towerCtaTitleText.resizeTextMinSize = 40;
-                    _towerCtaTitleText.resizeTextMaxSize = 60;
+                    _towerCtaTitleText.rectTransform.offsetMin = new Vector2(142f, 2f);
+                    _towerCtaTitleText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, -8f) : new Vector2(-196f, -12f);
+                    _towerCtaTitleText.fontSize = isPortrait ? 80 : 60;
+                    _towerCtaTitleText.resizeTextMinSize = isPortrait ? 52 : 40;
+                    _towerCtaTitleText.resizeTextMaxSize = isPortrait ? 80 : 60;
                 }
                 if (_towerCtaSubText != null)
                 {
                     _towerCtaSubText.rectTransform.anchorMin = new Vector2(0f, 0f);
                     _towerCtaSubText.rectTransform.anchorMax = new Vector2(1f, 0.44f);
-                    _towerCtaSubText.rectTransform.offsetMin = new Vector2(156f, 18f);
-                    _towerCtaSubText.rectTransform.offsetMax = new Vector2(-190f, -2f);
-                    _towerCtaSubText.resizeTextMinSize = 22;
-                    _towerCtaSubText.resizeTextMaxSize = 30;
+                    _towerCtaSubText.rectTransform.offsetMin = isPortrait ? new Vector2(142f, 16f) : new Vector2(142f, 18f);
+                    _towerCtaSubText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, -2f) : new Vector2(-196f, -2f);
+                    _towerCtaSubText.fontSize = isPortrait ? 40 : 30;
+                    _towerCtaSubText.resizeTextMinSize = isPortrait ? 26 : 22;
+                    _towerCtaSubText.resizeTextMaxSize = isPortrait ? 40 : 30;
                 }
                 if (_towerFloorBadgeRT != null)
                 {
                     _towerFloorBadgeRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
                     _towerFloorBadgeRT.anchoredPosition = new Vector2(-22f, 5f);
-                    _towerFloorBadgeRT.sizeDelta = new Vector2(154f, 64f);
+                    _towerFloorBadgeRT.sizeDelta = isPortrait ? new Vector2(182f, 74f) : new Vector2(158f, 64f);
                 }
                 if (_towerFloorBadgeText != null)
                 {
-                    _towerFloorBadgeText.resizeTextMinSize = 20;
-                    _towerFloorBadgeText.resizeTextMaxSize = 29;
+                    _towerFloorBadgeText.fontSize = isPortrait ? 42 : 29;
+                    _towerFloorBadgeText.resizeTextMinSize = isPortrait ? 26 : 20;
+                    _towerFloorBadgeText.resizeTextMaxSize = isPortrait ? 42 : 29;
                 }
             }
             else
@@ -612,15 +715,15 @@ namespace XOPlayable.UI
 
             GameObject badge = XOUIBuilder.CreateUIObject("MissionIconTile", _missionRT);
             RectTransform bRT = badge.GetComponent<RectTransform>();
-            bRT.SetAnchor(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f));
-            bRT.anchoredPosition = new Vector2(20f, 4f);
-            bRT.sizeDelta = new Vector2(76f, 76f);
+            bRT.SetAnchor(new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f));
+            bRT.anchoredPosition = new Vector2(74f, 4f);
+            bRT.sizeDelta = new Vector2(80f, 80f);
             Image bImg = badge.AddComponent<Image>();
             bImg.sprite = XOProceduralAssets.Button3DSprite;
             bImg.type = Image.Type.Sliced;
             bImg.color = XOProceduralAssets.ColSun;
             bImg.raycastTarget = false;
-            XOUIBuilder.CreateIconImage(bRT, XOProceduralAssets.IconHint, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(50f, 50f));
+            XOUIBuilder.CreateIconImage(bRT, XOProceduralAssets.IconHint, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(52f, 52f));
 
             _missionLabelText = XOUIBuilder.CreateText(_missionRT, _font, "Daily mission", 25, FontStyle.Bold, TextAnchor.MiddleLeft);
             _missionLabelText.color = XOUIColors.Amber600;
@@ -643,6 +746,7 @@ namespace XOPlayable.UI
 
             GameObject rewPill = XOUIBuilder.CreateUIObject("MissionRewardPill", _missionRT);
             RectTransform rpRT = rewPill.GetComponent<RectTransform>();
+            _missionRewardPillRT = rpRT;
             rpRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
             rpRT.anchoredPosition = new Vector2(-22f, 4f);
             rpRT.sizeDelta = new Vector2(158f, 64f);
@@ -662,9 +766,9 @@ namespace XOPlayable.UI
         private void BuildTiles()
         {
             // 3 wide, chunky bottom hub tiles (Tower Mode is promoted right under Play).
-            _tileRTs[0] = BuildTile("Shop", XOProceduralAssets.IconSkinShop, XOProceduralAssets.ColSky, Color.white, _onOpenShop);
-            _tileRTs[1] = BuildTile("Rivals", XOProceduralAssets.IconLeaderboard, XOProceduralAssets.ColPeach, XOProceduralAssets.ColInk, _onOpenLeaderboard);
-            _tileRTs[2] = BuildTile("Spin", XOProceduralAssets.IconLuckyWheel, XOProceduralAssets.ColSun, XOProceduralAssets.ColInk, _onOpenLuckyWheel);
+            _tileRTs[0] = BuildTile("Shop", XOProceduralAssets.IconSkinShop, XOProceduralAssets.ColSky, Color.white, _onOpenShop, out _tileIconRTs[0], out _tileLabels[0]);
+            _tileRTs[1] = BuildTile("Rivals", XOProceduralAssets.IconLeaderboard, XOProceduralAssets.ColPeach, XOProceduralAssets.ColInk, _onOpenLeaderboard, out _tileIconRTs[1], out _tileLabels[1]);
+            _tileRTs[2] = BuildTile("Spin", XOProceduralAssets.IconLuckyWheel, XOProceduralAssets.ColSun, XOProceduralAssets.ColInk, _onOpenLuckyWheel, out _tileIconRTs[2], out _tileLabels[2]);
 
             GameObject dot = XOUIBuilder.CreateUIObject("SpinReadyDot", _tileRTs[2]);
             RectTransform dotRT = dot.GetComponent<RectTransform>();
@@ -681,7 +785,7 @@ namespace XOPlayable.UI
             _spinDotPulse.speed = 5.2f;
         }
 
-        private RectTransform BuildTile(string label, Sprite icon, Color bg, Color textColor, Action onClick)
+        private RectTransform BuildTile(string label, Sprite icon, Color bg, Color textColor, Action onClick, out RectTransform iconRT, out Text labelTxt)
         {
             Button btn = XOUIBuilder.Create3DButton(_frameRT, _font, label, new Vector2(326f, 274f), bg, textColor, 42);
             btn.name = "Tile_" + label;
@@ -690,6 +794,7 @@ namespace XOPlayable.UI
 
             Image ico = XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0.5f, 0.65f), Vector2.zero, new Vector2(132f, 132f));
             ico.name = "TileIcon";
+            iconRT = ico.rectTransform;
 
             Text txt = btn.GetComponentInChildren<Text>();
             txt.resizeTextForBestFit = true;
@@ -699,7 +804,48 @@ namespace XOPlayable.UI
             txt.rectTransform.anchorMax = new Vector2(1f, 0.34f);
             txt.rectTransform.offsetMin = new Vector2(8f, 14f);
             txt.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            labelTxt = txt;
             return rt;
+        }
+
+        private void BuildBrandFooter()
+        {
+            GameObject badgeObj = XOUIBuilder.CreateUIObject("MyGBrandBadge", _frameRT);
+            _mygBadgeRT = badgeObj.GetComponent<RectTransform>();
+            _mygBadgeRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _mygBadgeRT.sizeDelta = new Vector2(248f, 50f);
+
+            _mygBadgeBgImg = badgeObj.AddComponent<Image>();
+            _mygBadgeBgImg.sprite = XOProceduralAssets.PillSprite;
+            _mygBadgeBgImg.type = Image.Type.Sliced;
+            _mygBadgeBgImg.color = new Color(1f, 1f, 1f, 0.88f);
+            _mygBadgeBgImg.raycastTarget = false;
+
+            _mygByText = XOUIBuilder.CreateText(_mygBadgeRT, _font, "by", 20, FontStyle.Normal, TextAnchor.MiddleRight);
+            _mygByText.color = XOProceduralAssets.ColMuted;
+            _mygByText.resizeTextForBestFit = true;
+            _mygByText.resizeTextMinSize = 14;
+            _mygByText.resizeTextMaxSize = 20;
+            _mygByText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            _mygByText.rectTransform.anchorMax = new Vector2(0.24f, 1f);
+            _mygByText.rectTransform.offsetMin = new Vector2(6f, 2f);
+            _mygByText.rectTransform.offsetMax = new Vector2(-2f, -2f);
+
+            GameObject logoObj = XOUIBuilder.CreateUIObject("MyGLogoImage", _mygBadgeRT);
+            RectTransform lRT = logoObj.GetComponent<RectTransform>();
+            lRT.anchorMin = new Vector2(0.26f, 0.14f);
+            lRT.anchorMax = new Vector2(0.93f, 0.86f);
+            lRT.offsetMin = Vector2.zero;
+            lRT.offsetMax = Vector2.zero;
+            _mygLogoImg = logoObj.AddComponent<Image>();
+            _mygLogoImg.sprite = XOProceduralAssets.LogoMyG;
+            _mygLogoImg.preserveAspect = true;
+            _mygLogoImg.raycastTarget = false;
+
+            if (_mygLogoImg.sprite == null)
+            {
+                badgeObj.SetActive(false);
+            }
         }
 
         /// <summary>Updates header stats, rank chip, coins, sound icon, mission strip, Play subtitle and tower line.</summary>
@@ -861,6 +1007,13 @@ namespace XOPlayable.UI
             string pieceSkinId = _store.ActivePieceSkin != null ? _store.ActivePieceSkin.id : null;
             if (_wordmarkXImg != null) _wordmarkXImg.sprite = XOProceduralAssets.GetPieceSkinSprite(pieceSkinId, true);
             if (_wordmarkOImg != null) _wordmarkOImg.sprite = XOProceduralAssets.GetPieceSkinSprite(pieceSkinId, false);
+            if (_mygBadgeBgImg != null)
+            {
+                _mygBadgeBgImg.color = isDarkTheme
+                    ? new Color(1f, 1f, 1f, 0.94f)
+                    : new Color(1f, 1f, 1f, 0.88f);
+            }
+            if (_mygByText != null) _mygByText.color = XOProceduralAssets.ColMuted;
             if (_demo != null) _demo.ApplyTheme(theme, pieceSkinId);
         }
 
@@ -882,7 +1035,7 @@ namespace XOPlayable.UI
                 float availW = Mathf.Max(320f, refW - safeLeft - safeRight);
                 float availH = Mathf.Max(320f, refH - safeTop - safeBottom - headerReserve);
 
-                float portraitH = Mathf.Clamp(availH, 1680f, 2240f);
+                float portraitH = Mathf.Clamp(availH, 1580f, 2240f);
                 _frameSize = new Vector2(1080f, portraitH);
                 _frameRT.sizeDelta = _frameSize;
 
@@ -893,64 +1046,70 @@ namespace XOPlayable.UI
                 float centerY = refH * 0.5f - topOffset - (portraitH * k * 0.5f);
                 _frameRT.anchoredPosition = new Vector2((safeLeft - safeRight) * 0.5f, centerY);
 
-                float tallT = Mathf.Clamp01((portraitH - 1680f) / 520f);
+                float tallT = Mathf.Clamp01((portraitH - 1580f) / 620f);
 
                 // 1. GRAND CENTERED HERO BOARD (~33% - 36% of full mobile screen height!)
-                float demoSize = Mathf.Lerp(610f, 830f, tallT);
-                float y = Mathf.Lerp(10f, 20f, tallT);
+                float demoSize = Mathf.Lerp(570f, 830f, tallT);
+                float y = Mathf.Lerp(8f, 20f, tallT);
                 Place(_demoRT, (1080f - demoSize) * 0.5f, y, demoSize, demoSize);
                 _demoRT.localScale = Vector3.one * (demoSize / 600f);
                 _demoRT.sizeDelta = new Vector2(600f, 600f);
-                y += demoSize + Mathf.Lerp(10f, 18f, tallT);
+                y += demoSize + Mathf.Lerp(8f, 18f, tallT);
 
                 // 2. Bold Wordmark & Rank Medal Pill
-                float wmH = Mathf.Lerp(86f, 102f, tallT);
-                _wordmarkRT.localScale = Vector3.one * Mathf.Lerp(1.02f, 1.16f, tallT);
+                float wmH = Mathf.Lerp(82f, 102f, tallT);
+                _wordmarkRT.localScale = Vector3.one * Mathf.Lerp(1.00f, 1.16f, tallT);
                 Place(_wordmarkRT, 170f, y, 740f, wmH);
                 y += wmH + Mathf.Lerp(6f, 12f, tallT);
 
-                float rankH = Mathf.Lerp(60f, 70f, tallT);
-                float rankW = Mathf.Lerp(500f, 560f, tallT);
+                float rankH = Mathf.Lerp(66f, 78f, tallT);
+                float rankW = Mathf.Lerp(580f, 660f, tallT);
                 Place(_rankChipRT, (1080f - rankW) * 0.5f, y, rankW, rankH);
                 y += rankH;
 
-                // 3. Bottom-anchored 3 BIG Hub Tiles (Shop, Rivals, Spin)
-                float dockH = Mathf.Lerp(232f, 278f, tallT);
-                float dockY = portraitH - dockH - Mathf.Lerp(18f, 34f, tallT);
+                // 3. Bottom-anchored 3 BIG Hub Tiles (Shop, Rivals, Spin) aligned edge-to-edge (14..1066) + subtle myG studio badge
+                float dockH = Mathf.Lerp(222f, 278f, tallT);
+                float dockY = portraitH - dockH - Mathf.Lerp(72f, 88f, tallT);
                 const float tileGap = 22f;
-                float tileW = (1024f - 2f * tileGap) / 3f;
+                float tileW = (1052f - 2f * tileGap) / 3f;
                 for (int i = 0; i < _tileRTs.Length; i++)
-                    Place(_tileRTs[i], 28f + (tileW + tileGap) * i, dockY, tileW, dockH);
+                    Place(_tileRTs[i], 14f + (tileW + tileGap) * i, dockY, tileW, dockH);
+                if (_mygBadgeRT != null && _mygLogoImg != null && _mygLogoImg.sprite != null)
+                {
+                    const float badgeW = 264f;
+                    const float badgeH = 54f;
+                    Place(_mygBadgeRT, (1080f - badgeW) * 0.5f, portraitH - badgeH - Mathf.Lerp(10f, 20f, tallT), badgeW, badgeH);
+                }
 
                 if (_modePillRT != null) _modePillRT.gameObject.SetActive(false);
                 if (_settingsPillRT != null) _settingsPillRT.gameObject.SetActive(false);
 
                 // 4. Middle Action Stack (Play + Tower Mode + Daily Mission) distributed cleanly
-                float playH = Mathf.Lerp(166f, 198f, tallT);
+                float playH = Mathf.Lerp(158f, 198f, tallT);
                 float towerH = playH;
-                float missionH = Mathf.Lerp(104f, 122f, tallT);
-                float rowGap = Mathf.Lerp(18f, 28f, tallT);
+                float missionH = Mathf.Lerp(114f, 136f, tallT);
+                float rowGap = Mathf.Lerp(14f, 26f, tallT);
                 float stackH = playH + towerH + missionH + rowGap * 2f;
 
                 float midTop = y + Mathf.Lerp(14f, 24f, tallT);
                 float midBottom = dockY - Mathf.Lerp(14f, 24f, tallT);
                 float sy = midTop + Mathf.Max(0f, (midBottom - midTop - stackH) * 0.5f);
 
-                Place(_playCtaRT, 28f, sy, 1024f, playH);
+                Place(_playCtaRT, 14f, sy, 1052f, playH);
                 sy += playH + rowGap;
                 bool showT2Portrait = IsTower2Visible;
                 if (_tower2CtaRT != null) _tower2CtaRT.gameObject.SetActive(showT2Portrait);
                 if (showT2Portrait)
                 {
-                    Place(_towerCtaRT, 28f, sy, 444f, towerH);
-                    Place(_tower2CtaRT, 490f, sy, 562f, towerH);
+                    Place(_towerCtaRT, 14f, sy, 458f, towerH);
+                    Place(_tower2CtaRT, 490f, sy, 576f, towerH);
                 }
                 else
                 {
-                    Place(_towerCtaRT, 28f, sy, 1024f, towerH);
+                    Place(_towerCtaRT, 14f, sy, 1052f, towerH);
                 }
                 sy += towerH + rowGap;
-                Place(_missionRT, 28f, sy, 1024f, missionH);
+                Place(_missionRT, 14f, sy, 1052f, missionH);
             }
             else
             {
@@ -988,9 +1147,107 @@ namespace XOPlayable.UI
                 Place(_missionRT, x0, 516f, w, 112f);
                 float tileW = (w - 2f * 20f) / 3f;
                 for (int i = 0; i < _tileRTs.Length; i++) Place(_tileRTs[i], x0 + (tileW + 20f) * i, 656f, tileW, 282f);
+                if (_mygBadgeRT != null && _mygLogoImg != null && _mygLogoImg.sprite != null)
+                {
+                    const float badgeW = 228f;
+                    const float badgeH = 48f;
+                    Place(_mygBadgeRT, x0 + (w - badgeW) * 0.5f, 956f, badgeW, badgeH);
+                }
             }
 
+            _lastIsLandscape = isLandscape;
             ApplyTowerCtaCardMetrics(!IsTower2Visible);
+            ApplyLobbyTypography(isLandscape);
+        }
+
+        private void ApplyLobbyTypography(bool isLandscape)
+        {
+            bool isPortrait = !isLandscape;
+            if (_wordmarkText != null)
+            {
+                _wordmarkText.fontSize = isPortrait ? 84 : 76;
+                _wordmarkText.resizeTextMinSize = isPortrait ? 48 : 44;
+                _wordmarkText.resizeTextMaxSize = isPortrait ? 84 : 76;
+            }
+            if (_rankTitleText != null)
+            {
+                _rankTitleText.fontSize = isPortrait ? 42 : 31;
+                _rankTitleText.resizeTextMinSize = isPortrait ? 28 : 22;
+                _rankTitleText.resizeTextMaxSize = isPortrait ? 42 : 31;
+            }
+            if (_playCtaBtnText != null)
+            {
+                _playCtaBtnText.fontSize = isPortrait ? 82 : 64;
+                _playCtaBtnText.resizeTextMinSize = isPortrait ? 54 : 42;
+                _playCtaBtnText.resizeTextMaxSize = isPortrait ? 82 : 64;
+                _playCtaBtnText.rectTransform.offsetMin = new Vector2(142f, 2f);
+                _playCtaBtnText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, -8f) : new Vector2(-196f, -12f);
+            }
+            if (_playCtaSubText != null)
+            {
+                _playCtaSubText.fontSize = isPortrait ? 40 : 30;
+                _playCtaSubText.resizeTextMinSize = isPortrait ? 26 : 22;
+                _playCtaSubText.resizeTextMaxSize = isPortrait ? 40 : 30;
+                _playCtaSubText.rectTransform.offsetMin = isPortrait ? new Vector2(142f, 16f) : new Vector2(142f, 18f);
+                _playCtaSubText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, -2f) : new Vector2(-196f, -2f);
+            }
+            if (_playTagRT != null)
+            {
+                _playTagRT.sizeDelta = isPortrait ? new Vector2(182f, 74f) : new Vector2(158f, 64f);
+            }
+            if (_playModeTagText != null)
+            {
+                _playModeTagText.fontSize = isPortrait ? 42 : 29;
+                _playModeTagText.resizeTextMinSize = isPortrait ? 26 : 20;
+                _playModeTagText.resizeTextMaxSize = isPortrait ? 42 : 29;
+            }
+            if (_missionLabelText != null)
+            {
+                _missionLabelText.fontSize = isPortrait ? 34 : 25;
+                _missionLabelText.resizeTextMinSize = isPortrait ? 22 : 18;
+                _missionLabelText.resizeTextMaxSize = isPortrait ? 34 : 25;
+                _missionLabelText.rectTransform.offsetMin = isPortrait ? new Vector2(142f, 0f) : new Vector2(142f, 2f);
+                _missionLabelText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, -8f) : new Vector2(-196f, -10f);
+            }
+            if (MissionText != null)
+            {
+                MissionText.fontSize = isPortrait ? 38 : 30;
+                MissionText.resizeTextMinSize = isPortrait ? 24 : 20;
+                MissionText.resizeTextMaxSize = isPortrait ? 38 : 30;
+                MissionText.rectTransform.offsetMin = new Vector2(142f, 12f);
+                MissionText.rectTransform.offsetMax = isPortrait ? new Vector2(-214f, 0f) : new Vector2(-196f, -2f);
+            }
+            if (_missionRewardPillRT != null)
+            {
+                _missionRewardPillRT.sizeDelta = isPortrait ? new Vector2(182f, 74f) : new Vector2(158f, 64f);
+            }
+            if (_missionRewardText != null)
+            {
+                _missionRewardText.resizeTextForBestFit = true;
+                _missionRewardText.fontSize = isPortrait ? 44 : 34;
+                _missionRewardText.resizeTextMinSize = isPortrait ? 28 : 22;
+                _missionRewardText.resizeTextMaxSize = isPortrait ? 44 : 34;
+            }
+            for (int i = 0; i < _tileLabels.Length; i++)
+            {
+                if (_tileLabels[i] != null)
+                {
+                    _tileLabels[i].fontSize = isPortrait ? 56 : 42;
+                    _tileLabels[i].resizeTextMinSize = isPortrait ? 36 : 30;
+                    _tileLabels[i].resizeTextMaxSize = isPortrait ? 56 : 42;
+                    _tileLabels[i].rectTransform.anchorMax = new Vector2(1f, isPortrait ? 0.38f : 0.34f);
+                }
+                if (_tileIconRTs[i] != null)
+                {
+                    _tileIconRTs[i].SetAnchor(new Vector2(0.5f, isPortrait ? 0.68f : 0.65f), new Vector2(0.5f, 0.5f));
+                }
+            }
+            if (_mygByText != null)
+            {
+                _mygByText.fontSize = isPortrait ? 24 : 20;
+                _mygByText.resizeTextMinSize = isPortrait ? 16 : 14;
+                _mygByText.resizeTextMaxSize = isPortrait ? 24 : 20;
+            }
         }
 
         /// <summary>Positions a centre-anchored rect inside the frame from top-left pixel coordinates (x, y, width, height).</summary>
@@ -999,7 +1256,7 @@ namespace XOPlayable.UI
             if (rt == null) return;
             rt.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
             rt.anchoredPosition = new Vector2(x + w * 0.5f - _frameSize.x * 0.5f, _frameSize.y * 0.5f - (y + h * 0.5f));
-            if (rt.GetComponent<Button>() != null || rt == _missionRT || rt == _rankChipRT)
+            if (rt.GetComponent<Button>() != null || rt == _missionRT || rt == _rankChipRT || rt == _mygBadgeRT)
                 rt.sizeDelta = new Vector2(w, h);
         }
 

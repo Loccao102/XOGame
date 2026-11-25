@@ -23,12 +23,15 @@ namespace XOPlayable.EditorTools
 
             if (assetImporter is TextureImporter importer)
             {
-                ConfigureImporter(importer);
+                ConfigureImporter(importer, normalized);
             }
         }
 
-        private static bool ConfigureImporter(TextureImporter importer)
+        private static bool ConfigureImporter(TextureImporter importer, string assetPath)
         {
+            string fileName = Path.GetFileName(assetPath ?? "");
+            int targetMaxSize = fileName.StartsWith("logo_", System.StringComparison.OrdinalIgnoreCase) ? 512 : 128;
+
             bool changed = false;
             if (importer.textureType != TextureImporterType.Sprite)
             {
@@ -50,9 +53,9 @@ namespace XOPlayable.EditorTools
                 importer.mipmapEnabled = false;
                 changed = true;
             }
-            if (importer.maxTextureSize != 128)
+            if (importer.maxTextureSize != targetMaxSize)
             {
-                importer.maxTextureSize = 128;
+                importer.maxTextureSize = targetMaxSize;
                 changed = true;
             }
             if (importer.filterMode != FilterMode.Bilinear)
@@ -96,7 +99,7 @@ namespace XOPlayable.EditorTools
             foreach (string file in pngs)
             {
                 string assetPath = file.Replace('\\', '/');
-                if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer && ConfigureImporter(importer))
+                if (AssetImporter.GetAtPath(assetPath) is TextureImporter importer && ConfigureImporter(importer, assetPath))
                 {
                     importer.SaveAndReimport();
                     reimported++;

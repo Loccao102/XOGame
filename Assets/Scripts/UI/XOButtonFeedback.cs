@@ -10,9 +10,9 @@ namespace XOPlayable.UI
     /// Runs on unscaled time and only animates while the scale is moving, so idle buttons cost nothing.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class XOButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+    public sealed class XOButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
     {
-        private const float HoverScale = 1.03f;
+        private const float HoverScale = 1.012f;
         private const float PressedScale = 0.94f;
         private const float Speed = 18f;
 
@@ -47,7 +47,29 @@ namespace XOPlayable.UI
 
         public void OnPointerDown(PointerEventData eventData) { _pressed = true; Refresh(); }
 
-        public void OnPointerUp(PointerEventData eventData) { _pressed = false; Refresh(); }
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            _pressed = false;
+            if (eventData != null && eventData.pointerId >= 0) _hover = false;
+            Refresh();
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            _hover = false;
+            _pressed = false;
+            Refresh();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                _hover = false;
+                _pressed = false;
+                Refresh();
+            }
+        }
 
         private void Refresh()
         {

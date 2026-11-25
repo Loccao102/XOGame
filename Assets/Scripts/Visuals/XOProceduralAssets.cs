@@ -149,6 +149,8 @@ namespace XOPlayable.Visuals
         public static Sprite IconHeart       => GetOrBuild("icon_heart", () => XOActionIcons.CreateHeartIcon(128));
         public static Sprite IconRelic       => GetOrBuild("icon_relic", () => XORewardIcons.CreateRelicJokerIcon(128));
         public static Sprite IconGoldStar    => GetOrBuild("piece_gold_star", () => XOHudIcons.CreatePlayStarIcon(128));
+        public static Sprite LogoMyG         => LoadOptionalSprite("logo_myg");
+        public static Sprite LogoMyGIcon     => LoadOptionalSprite("logo_myg_icon");
 
         public static Sprite GetPieceSkinSprite(string skinId, bool isX)
         {
@@ -199,6 +201,20 @@ namespace XOPlayable.Visuals
             s.name = key;
             _spriteCache[key] = s;
             return s;
+        }
+
+        private static Sprite LoadOptionalSprite(string key)
+        {
+            if (_spriteCache.TryGetValue(key, out Sprite cached) && cached != null)
+                return cached;
+
+            Sprite loaded = Resources.Load<Sprite>("XOUI/" + key);
+            if (loaded != null)
+            {
+                loaded.name = key;
+                _spriteCache[key] = loaded;
+            }
+            return loaded;
         }
     }
 }

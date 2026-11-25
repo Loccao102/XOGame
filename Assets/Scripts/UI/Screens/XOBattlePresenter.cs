@@ -100,6 +100,26 @@ namespace XOPlayable.UI
         private readonly List<XOCellView> _cellViews = new List<XOCellView>();
         private int _currentGridSize;
         private GameMode _lastMode;
+        private bool _lastIsLandscape;
+
+        private Text _settingsBtnText;
+        private LayoutElement _settingsBtnIconLE;
+        private LayoutElement _settingsBtnTextLE;
+        private RectTransform _settingsRowRT;
+        private HorizontalLayoutGroup _settingsRowHlg;
+        private Text _resetBtnText;
+        private LayoutElement _resetBtnIconLE;
+        private LayoutElement _resetBtnTextLE;
+        private RectTransform _resetRowRT;
+        private HorizontalLayoutGroup _resetRowHlg;
+        private RectTransform _turnCounterRT;
+        private readonly RectTransform[] _primaryDockIconRTs = new RectTransform[3];
+        private readonly Text[] _primaryDockLabels = new Text[3];
+        private readonly RectTransform[] _primaryDockBadgeRTs = new RectTransform[3];
+        private readonly List<Text> _skillLabels = new List<Text>();
+        private readonly List<RectTransform> _skillIconRTs = new List<RectTransform>();
+        private readonly List<Text> _skillBadgeTexts = new List<Text>();
+        private readonly List<RectTransform> _skillBadgeRTs = new List<RectTransform>();
 
         public RectTransform GetRelicChipRT(CaroRelicType type)
             => _relicChipRTs.TryGetValue(type, out RectTransform rt) ? rt : null;
@@ -182,11 +202,15 @@ namespace XOPlayable.UI
             _backBtnRT = homeBtn.GetComponent<RectTransform>();
             XOUIBuilder.CreateIconImage(_backBtnRT, XOProceduralAssets.IconHome, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(48f, 48f));
             homeBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onHomeClicked?.Invoke(); });
+            homeBtn.gameObject.SetActive(false);
 
             _modeQuickBtn = XOUIBuilder.Create3DButton(_frameRT, _font, "Mode · Classic 10×10", new Vector2(268f, 80f), XOUIColors.Violet200, XOUIColors.Violet800, 25);
             _modeQuickBtn.name = "RulesChip";
             _rulesChipRT = _modeQuickBtn.GetComponent<RectTransform>();
             _modeQuickBtnText = _modeQuickBtn.GetComponentInChildren<Text>();
+            _modeQuickBtnText.alignment = TextAnchor.MiddleCenter;
+            _modeQuickBtnText.rectTransform.offsetMin = new Vector2(16f, 6f);
+            _modeQuickBtnText.rectTransform.offsetMax = new Vector2(-16f, -2f);
             _modeQuickBtnText.resizeTextForBestFit = true;
             _modeQuickBtnText.resizeTextMinSize = 17;
             _modeQuickBtnText.resizeTextMaxSize = 25;
@@ -196,13 +220,44 @@ namespace XOPlayable.UI
             settingsBtn.name = "BattleSettingsButton";
             _settingsBtnObj = settingsBtn.gameObject;
             _settingsBtnRT = settingsBtn.GetComponent<RectTransform>();
-            Text sTxt = settingsBtn.GetComponentInChildren<Text>();
-            if (sTxt != null) { sTxt.resizeTextForBestFit = true; sTxt.resizeTextMinSize = 17; sTxt.resizeTextMaxSize = 25; }
+            _settingsBtnText = settingsBtn.GetComponentInChildren<Text>();
+            if (_settingsBtnText != null)
+            {
+                _settingsBtnText.resizeTextForBestFit = true;
+                _settingsBtnText.resizeTextMinSize = 17;
+                _settingsBtnText.resizeTextMaxSize = 25;
+                _settingsBtnTextLE = _settingsBtnText.GetComponent<LayoutElement>();
+            }
+            Transform sRow = settingsBtn.transform.Find("ContentRow");
+            if (sRow != null)
+            {
+                _settingsRowRT = sRow.GetComponent<RectTransform>();
+                _settingsRowHlg = sRow.GetComponent<HorizontalLayoutGroup>();
+                if (_settingsRowRT != null) { _settingsRowRT.offsetMin = new Vector2(16f, 10f); _settingsRowRT.offsetMax = new Vector2(-16f, -4f); }
+                if (_settingsRowHlg != null) _settingsRowHlg.childAlignment = TextAnchor.MiddleCenter;
+            }
+            Transform sIco = settingsBtn.transform.Find("ContentRow/BtnIcon");
+            if (sIco != null) _settingsBtnIconLE = sIco.GetComponent<LayoutElement>();
             settingsBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onSettingsClicked?.Invoke(); });
 
             Button resetBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconUndo, "Reset", new Vector2(335f, 80f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 26, centerContent: true);
             resetBtn.name = "ResetButton";
             _resetBtnRT = resetBtn.GetComponent<RectTransform>();
+            _resetBtnText = resetBtn.GetComponentInChildren<Text>();
+            if (_resetBtnText != null) _resetBtnTextLE = _resetBtnText.GetComponent<LayoutElement>();
+            Transform rRow = resetBtn.transform.Find("ContentRow");
+            if (rRow != null)
+            {
+                _resetRowRT = rRow.GetComponent<RectTransform>();
+                _resetRowHlg = rRow.GetComponent<HorizontalLayoutGroup>();
+                if (_resetRowRT != null) { _resetRowRT.offsetMin = new Vector2(16f, 10f); _resetRowRT.offsetMax = new Vector2(-16f, -4f); }
+                if (_resetRowHlg != null) _resetRowHlg.childAlignment = TextAnchor.MiddleCenter;
+            }
+            Transform rIco = resetBtn.transform.Find("ContentRow/BtnIcon");
+            if (rIco != null)
+            {
+                _resetBtnIconLE = rIco.GetComponent<LayoutElement>();
+            }
             resetBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onResetClicked?.Invoke(); });
 
             _playerXCardBg = BuildPlayerCard("PlayerXCard", XOProceduralAssets.XPieceSprite, out _playerXRT, out _playerXIconImg, out _playerXLabelText, out _playerXScoreText, out _playerXHpBarObj, out _playerXHpFillImg, out _playerXShieldPillObj, out _playerXShieldText, isBossCard: false);
@@ -232,14 +287,19 @@ namespace XOPlayable.UI
             bg.color = Color.white;
             bg.raycastTarget = false;
 
-            pieceIconImg = XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0f, 0.5f), new Vector2(56f, 3f), new Vector2(64f, 64f));
+            pieceIconImg = XOUIBuilder.CreateIconImage(
+                rt,
+                icon,
+                new Vector2(0f, 0.5f),
+                new Vector2(58f, 3f),
+                new Vector2(68f, 68f));
 
             labelTxt = XOUIBuilder.CreateText(rt, _font, "You (X)", 28, FontStyle.Bold, TextAnchor.MiddleLeft);
             labelTxt.resizeTextForBestFit = true;
             labelTxt.resizeTextMinSize = 16;
             labelTxt.resizeTextMaxSize = 28;
-            labelTxt.rectTransform.offsetMin = new Vector2(100f, 18f);
-            labelTxt.rectTransform.offsetMax = new Vector2(-96f, -6f);
+            labelTxt.rectTransform.offsetMin = new Vector2(104f, 18f);
+            labelTxt.rectTransform.offsetMax = new Vector2(-104f, -6f);
 
             scoreTxt = XOUIBuilder.CreateText(rt, _font, "0", 48, FontStyle.Bold, TextAnchor.MiddleRight);
             scoreTxt.resizeTextForBestFit = true;
@@ -247,7 +307,7 @@ namespace XOPlayable.UI
             scoreTxt.resizeTextMaxSize = 48;
             scoreTxt.rectTransform.anchorMin = new Vector2(1f, 0f);
             scoreTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
-            scoreTxt.rectTransform.offsetMin = new Vector2(-96f, 8f);
+            scoreTxt.rectTransform.offsetMin = new Vector2(-104f, 8f);
             scoreTxt.rectTransform.offsetMax = new Vector2(-20f, -4f);
 
             // Tower 2.0 embedded HP bar along the bottom inside the card (hidden in Basic / Tower 1.0)
@@ -339,6 +399,7 @@ namespace XOPlayable.UI
             // Compact counter pill shown on the right ONLY for Tower hands or Puzzle move limits.
             _turnCounterObj = XOUIBuilder.CreateUIObject("TurnCounterPill", _turnBannerRT);
             RectTransform tcRT = _turnCounterObj.GetComponent<RectTransform>();
+            _turnCounterRT = tcRT;
             tcRT.SetAnchor(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
             tcRT.anchoredPosition = new Vector2(-20f, 5f);
             tcRT.sizeDelta = new Vector2(162f, 44f);
@@ -349,6 +410,9 @@ namespace XOPlayable.UI
             tcBg.raycastTarget = false;
             _turnCounterText = XOUIBuilder.CreateText(tcRT, _font, "", 22, FontStyle.Bold, TextAnchor.MiddleCenter);
             _turnCounterText.color = XOUIColors.Amber700;
+            _turnCounterText.resizeTextForBestFit = true;
+            _turnCounterText.resizeTextMinSize = 16;
+            _turnCounterText.resizeTextMaxSize = 22;
             _turnCounterObj.SetActive(false);
         }
 
@@ -401,22 +465,35 @@ namespace XOPlayable.UI
         private void BuildSkillDockAndDrawer()
         {
             _targetingSkillVisuals.Clear();
+            _skillLabels.Clear();
+            _skillIconRTs.Clear();
+            _skillBadgeTexts.Clear();
+            _skillBadgeRTs.Clear();
 
             // Minimalist 3-button primary dock: Hint, Undo, Powers (opens Bomb / Freeze / Swap drawer).
             _primaryDockRTs[0] = BuildSkillTile(
                 _frameRT, XOProceduralAssets.IconHint, "Hint", XOProceduralAssets.ColSun, XOProceduralAssets.ColInk,
                 () => { ClosePowersDrawer(); _onHintClicked?.Invoke(); },
-                hasBadge: true, ActiveSkillTargeting.None, out _hintBadgeText, out _hintBadgeBg, out _, out _, out _);
+                hasBadge: true, ActiveSkillTargeting.None, out _hintBadgeText, out _hintBadgeBg, out _, out Image hintIco, out Text hintLbl);
+            _primaryDockIconRTs[0] = hintIco != null ? hintIco.rectTransform : null;
+            _primaryDockLabels[0] = hintLbl;
+            _primaryDockBadgeRTs[0] = _hintBadgeBg != null ? _hintBadgeBg.rectTransform : null;
 
             _primaryDockRTs[1] = BuildSkillTile(
                 _frameRT, XOProceduralAssets.IconUndo, "Undo", XOProceduralAssets.ColSky, Color.white,
                 () => { ClosePowersDrawer(); _onUndoClicked?.Invoke(); },
-                hasBadge: true, ActiveSkillTargeting.None, out _undoBadgeText, out _undoBadgeBg, out _, out _, out _);
+                hasBadge: true, ActiveSkillTargeting.None, out _undoBadgeText, out _undoBadgeBg, out _, out Image undoIco, out Text undoLbl);
+            _primaryDockIconRTs[1] = undoIco != null ? undoIco.rectTransform : null;
+            _primaryDockLabels[1] = undoLbl;
+            _primaryDockBadgeRTs[1] = _undoBadgeBg != null ? _undoBadgeBg.rectTransform : null;
 
             _primaryDockRTs[2] = BuildSkillTile(
                 _frameRT, XOProceduralAssets.IconLightning, "Powers", XOProceduralAssets.ColLilac, Color.white,
                 OnPowersToggleClicked,
                 hasBadge: true, ActiveSkillTargeting.None, out _powersBadgeText, out _powersBadgeBg, out _powersBtnBg, out _powersBtnIcon, out _powersBtnLabel);
+            _primaryDockIconRTs[2] = _powersBtnIcon != null ? _powersBtnIcon.rectTransform : null;
+            _primaryDockLabels[2] = _powersBtnLabel;
+            _primaryDockBadgeRTs[2] = _powersBadgeBg != null ? _powersBadgeBg.rectTransform : null;
 
             if (_powersBtnIcon != null)
             {
@@ -514,6 +591,7 @@ namespace XOPlayable.UI
             Image ico = XOUIBuilder.CreateIconImage(rt, icon, new Vector2(0.5f, 0.64f), Vector2.zero, new Vector2(76f, 76f));
             ico.name = "SkillIcon";
             tileIcon = ico;
+            _skillIconRTs.Add(ico.rectTransform);
 
             Text lbl = btn.GetComponentInChildren<Text>();
             lbl.resizeTextForBestFit = true;
@@ -524,6 +602,7 @@ namespace XOPlayable.UI
             lbl.rectTransform.offsetMin = new Vector2(8f, 12f);
             lbl.rectTransform.offsetMax = new Vector2(-8f, 0f);
             tileLabel = lbl;
+            _skillLabels.Add(lbl);
 
             if (targetingMode != ActiveSkillTargeting.None)
             {
@@ -560,8 +639,13 @@ namespace XOPlayable.UI
 
                 Text bTxt = XOUIBuilder.CreateText(bRT, _font, "1", 23, FontStyle.Bold, TextAnchor.MiddleCenter);
                 bTxt.color = Color.white;
+                bTxt.resizeTextForBestFit = true;
+                bTxt.resizeTextMinSize = 16;
+                bTxt.resizeTextMaxSize = 23;
                 badgeText = bTxt;
                 badgeBg = bBg;
+                _skillBadgeTexts.Add(bTxt);
+                _skillBadgeRTs.Add(bRT);
             }
 
             return rt;
@@ -716,22 +800,22 @@ namespace XOPlayable.UI
             float labelBottom = isTower2 ? 22f : 8f;
             if (_playerXLabelText != null)
             {
-                _playerXLabelText.rectTransform.offsetMin = new Vector2(100f, labelBottom);
-                _playerXLabelText.rectTransform.offsetMax = new Vector2(-96f, -6f);
+                _playerXLabelText.rectTransform.offsetMin = new Vector2(104f, labelBottom);
+                _playerXLabelText.rectTransform.offsetMax = new Vector2(-104f, -6f);
                 _playerXLabelText.text = isTower2
                     ? $"You · {XORoguelikeRunManager.PlayerHp}/{XORoguelikeRunManager.PlayerMaxHp} HP"
                     : (mode == GameMode.TwoPlayerLocal ? $"Player 1 ({leftSym})" : $"You ({leftSym})");
             }
             if (_playerXScoreText != null)
             {
-                _playerXScoreText.rectTransform.offsetMin = new Vector2(-96f, labelBottom);
+                _playerXScoreText.rectTransform.offsetMin = new Vector2(-104f, labelBottom);
                 _playerXScoreText.rectTransform.offsetMax = new Vector2(-20f, -4f);
             }
 
             if (_playerOLabelText != null)
             {
-                _playerOLabelText.rectTransform.offsetMin = new Vector2(100f, labelBottom);
-                _playerOLabelText.rectTransform.offsetMax = new Vector2(-96f, -6f);
+                _playerOLabelText.rectTransform.offsetMin = new Vector2(104f, labelBottom);
+                _playerOLabelText.rectTransform.offsetMax = new Vector2(-104f, -6f);
                 if (mode == GameMode.VsAI)
                 {
                     XOBotProfile bot = XOProgressionSystem.GetActiveBot();
@@ -761,7 +845,7 @@ namespace XOPlayable.UI
             }
             if (_playerOScoreText != null)
             {
-                _playerOScoreText.rectTransform.offsetMin = new Vector2(-96f, labelBottom);
+                _playerOScoreText.rectTransform.offsetMin = new Vector2(-104f, labelBottom);
                 _playerOScoreText.rectTransform.offsetMax = new Vector2(-20f, -4f);
             }
 
@@ -797,8 +881,8 @@ namespace XOPlayable.UI
             Color rightActiveBg = rightPiece == CellPiece.X ? XOUIColors.Sky200 : XOUIColors.Rose200;
             if (_playerXCardBg != null) _playerXCardBg.color = isLeftTurn ? leftActiveBg : XOUIColors.Slate50;
             if (_playerOCardBg != null) _playerOCardBg.color = !isLeftTurn ? rightActiveBg : XOUIColors.Slate50;
-            if (_playerXRT != null) _playerXRT.localScale = isLeftTurn ? new Vector3(1.03f, 1.03f, 1f) : new Vector3(0.97f, 0.97f, 1f);
-            if (_playerORT != null) _playerORT.localScale = !isLeftTurn ? new Vector3(1.03f, 1.03f, 1f) : new Vector3(0.97f, 0.97f, 1f);
+            if (_playerXRT != null) _playerXRT.localScale = Vector3.one;
+            if (_playerORT != null) _playerORT.localScale = Vector3.one;
 
             UpdateTimerVisual(turnTimeLimit);
 
@@ -840,8 +924,8 @@ namespace XOPlayable.UI
             if (StatusBannerText != null)
             {
                 StatusBannerText.alignment = showCounter ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-                StatusBannerText.rectTransform.offsetMin = new Vector2(showCounter ? 30f : 26f, 20f);
-                StatusBannerText.rectTransform.offsetMax = new Vector2(showCounter ? -194f : -26f, -4f);
+                StatusBannerText.rectTransform.offsetMin = new Vector2(showCounter ? 30f : 24f, 20f);
+                StatusBannerText.rectTransform.offsetMax = new Vector2(showCounter ? (_lastIsLandscape ? -206f : -232f) : -24f, -4f);
 
                 // Keep active Bomb/Freeze/Swap or Hint prompts visible until cleared.
                 bool preservePrompt = _store.SkillTargeting != ActiveSkillTargeting.None || _store.ActiveHintCell.IsValid;
@@ -1010,7 +1094,7 @@ namespace XOPlayable.UI
                     emptyBg.color = new Color(0.85f, 0.87f, 0.93f, 0.72f);
                     emptyBg.raycastTarget = false;
 
-                    Text emptyTxt = XOUIBuilder.CreateText(emptySlot.GetComponent<RectTransform>(), _font, $"Slot {slot + 1}", 18, FontStyle.Bold, TextAnchor.MiddleCenter);
+                    Text emptyTxt = XOUIBuilder.CreateText(emptySlot.GetComponent<RectTransform>(), _font, $"Slot {slot + 1}", _lastIsLandscape ? 18 : 26, FontStyle.Bold, TextAnchor.MiddleCenter);
                     emptyTxt.color = new Color(XOProceduralAssets.ColMuted.r, XOProceduralAssets.ColMuted.g, XOProceduralAssets.ColMuted.b, 0.70f);
                     continue;
                 }
@@ -1076,11 +1160,12 @@ namespace XOPlayable.UI
                 if (isDimmed) iconImg.color = new Color(1f, 1f, 1f, isDisabled ? 0.45f : 0.60f);
 
                 // Crisp, readable Relic Name in the dedicated bottom band
-                Text nameTxt = XOUIBuilder.CreateText(cRT, _font, relic.name, 20, FontStyle.Bold, TextAnchor.MiddleCenter);
+                int relicNameSize = _lastIsLandscape ? 20 : 28;
+                Text nameTxt = XOUIBuilder.CreateText(cRT, _font, relic.name, relicNameSize, FontStyle.Bold, TextAnchor.MiddleCenter);
                 nameTxt.color = isDimmed ? XOProceduralAssets.ColMuted : XOProceduralAssets.ColInk;
                 nameTxt.resizeTextForBestFit = true;
-                nameTxt.resizeTextMinSize = 13;
-                nameTxt.resizeTextMaxSize = 20;
+                nameTxt.resizeTextMinSize = _lastIsLandscape ? 13 : 18;
+                nameTxt.resizeTextMaxSize = relicNameSize;
                 nameTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                 nameTxt.verticalOverflow = VerticalWrapMode.Truncate;
                 nameTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -1097,8 +1182,11 @@ namespace XOPlayable.UI
             Vector2 corner = topLeft ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
             pRT.SetAnchor(corner, corner);
             pRT.anchoredPosition = topLeft ? new Vector2(6f, -6f) : new Vector2(-6f, -6f);
-            float w = Mathf.Clamp(22f + label.Length * 10f, 36f, 68f);
-            pRT.sizeDelta = new Vector2(w, 24f);
+            float w = _lastIsLandscape
+                ? Mathf.Clamp(22f + label.Length * 10f, 36f, 68f)
+                : Mathf.Clamp(28f + label.Length * 14f, 48f, 88f);
+            float h = _lastIsLandscape ? 24f : 32f;
+            pRT.sizeDelta = new Vector2(w, h);
 
             Image pBg = pill.AddComponent<Image>();
             pBg.sprite = XOProceduralAssets.PillSprite;
@@ -1106,11 +1194,12 @@ namespace XOPlayable.UI
             pBg.color = bgCol;
             pBg.raycastTarget = false;
 
-            Text pTxt = XOUIBuilder.CreateText(pRT, _font, label, 14, FontStyle.Bold, TextAnchor.MiddleCenter);
+            int pillFont = _lastIsLandscape ? 14 : 20;
+            Text pTxt = XOUIBuilder.CreateText(pRT, _font, label, pillFont, FontStyle.Bold, TextAnchor.MiddleCenter);
             pTxt.color = txtCol;
             pTxt.resizeTextForBestFit = true;
-            pTxt.resizeTextMinSize = 10;
-            pTxt.resizeTextMaxSize = 14;
+            pTxt.resizeTextMinSize = _lastIsLandscape ? 10 : 14;
+            pTxt.resizeTextMaxSize = pillFont;
             pTxt.raycastTarget = false;
         }
 
@@ -1196,28 +1285,27 @@ namespace XOPlayable.UI
                 _frameRT.anchoredPosition = new Vector2((safeLeft - safeRight) * 0.5f, centerY);
 
                 float tallT = Mathf.Clamp01((portraitH - 1620f) / 520f);
-                float row1H = Mathf.Lerp(76f, 92f, tallT);
-                float scoreH = Mathf.Lerp(96f, 118f, tallT);
-                float bannerH = Mathf.Lerp(74f, 90f, tallT);
-                float hudGap = Mathf.Lerp(10f, 18f, tallT);
+                float row1H = Mathf.Lerp(88f, 106f, tallT);
+                float scoreH = Mathf.Lerp(108f, 132f, tallT);
+                float bannerH = Mathf.Lerp(88f, 108f, tallT);
+                float hudGap = Mathf.Lerp(10f, 16f, tallT);
 
-                // Row 1: Big crisp match controls (Home, Basic Settings / Tower Relics, Reset).
+                // Row 1: Big crisp match controls (Basic Settings / Tower Relics, Reset; Home lives in SharedHeaderBar).
                 float y = Mathf.Lerp(6f, 16f, tallT);
                 bool isTowerAny = _lastMode == GameMode.TowerClimb || _lastMode == GameMode.Tower2;
                 bool showBasicSettings = !isTowerAny;
+                if (_backBtnRT != null) _backBtnRT.gameObject.SetActive(false);
                 if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
                 if (_settingsBtnObj != null) _settingsBtnObj.SetActive(showBasicSettings);
                 if (showBasicSettings)
                 {
-                    Place(_backBtnRT, 14f, y, 96f, row1H);
-                    Place(_settingsBtnRT, 126f, y, 462f, row1H);
-                    Place(_resetBtnRT, 604f, y, 462f, row1H);
+                    Place(_settingsBtnRT, 14f, y, 518f, row1H);
+                    Place(_resetBtnRT, 548f, y, 518f, row1H);
                 }
                 else
                 {
-                    Place(_backBtnRT, 14f, y, 92f, row1H);
-                    Place(_rulesChipRT, 120f, y, 736f, row1H);
-                    Place(_resetBtnRT, 870f, y, 196f, row1H);
+                    Place(_rulesChipRT, 14f, y, 518f, row1H);
+                    Place(_resetBtnRT, 548f, y, 518f, row1H);
                 }
                 y += row1H + hudGap;
 
@@ -1272,19 +1360,18 @@ namespace XOPlayable.UI
                 const float x0 = 1040f, w = 790f;
                 bool isTowerAny = _lastMode == GameMode.TowerClimb || _lastMode == GameMode.Tower2;
                 bool showBasicSettings = !isTowerAny;
+                if (_backBtnRT != null) _backBtnRT.gameObject.SetActive(false);
                 if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
                 if (_settingsBtnObj != null) _settingsBtnObj.SetActive(showBasicSettings);
                 if (showBasicSettings)
                 {
-                    Place(_backBtnRT, x0, 122f, 88f, 78f);
-                    Place(_settingsBtnRT, x0 + 104f, 122f, 335f, 78f);
-                    Place(_resetBtnRT, x0 + 455f, 122f, 335f, 78f);
+                    Place(_settingsBtnRT, x0, 122f, 385f, 78f);
+                    Place(_resetBtnRT, x0 + 405f, 122f, 385f, 78f);
                 }
                 else
                 {
-                    Place(_backBtnRT, x0, 122f, 86f, 78f);
-                    Place(_rulesChipRT, x0 + 100f, 122f, w - 298f, 78f);
-                    Place(_resetBtnRT, x0 + w - 184f, 122f, 184f, 78f);
+                    Place(_rulesChipRT, x0, 122f, 385f, 78f);
+                    Place(_resetBtnRT, x0 + 405f, 122f, 385f, 78f);
                 }
 
                 float cardW = (w - 20f) * 0.5f;
@@ -1310,7 +1397,106 @@ namespace XOPlayable.UI
                 Place(_powersDrawerRT, x0, dockY + dockH + 18f, w, 180f);
             }
 
+            int activeDockCount = (_lastMode == GameMode.TowerClimb || _lastMode == GameMode.Tower2) ? 3 : 2;
+            ApplyPrimaryDockAlignment(activeDockCount, isLandscape);
+            ApplyResponsiveTypography(isLandscape, activeDockCount == 2);
+            _lastIsLandscape = isLandscape;
             ResizeBoardGridCells(boardSize);
+        }
+
+        private void ApplyPrimaryDockAlignment(int dockCount, bool isLandscape)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (_primaryDockIconRTs[i] != null)
+                {
+                    _primaryDockIconRTs[i].SetAnchor(new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.5f));
+                    _primaryDockIconRTs[i].anchoredPosition = Vector2.zero;
+                }
+                if (_primaryDockLabels[i] != null)
+                {
+                    _primaryDockLabels[i].alignment = TextAnchor.MiddleCenter;
+                    _primaryDockLabels[i].rectTransform.anchorMin = new Vector2(0f, 0f);
+                    _primaryDockLabels[i].rectTransform.anchorMax = new Vector2(1f, 0.36f);
+                    _primaryDockLabels[i].rectTransform.offsetMin = new Vector2(8f, 12f);
+                    _primaryDockLabels[i].rectTransform.offsetMax = new Vector2(-8f, 0f);
+                }
+                if (_primaryDockBadgeRTs[i] != null)
+                {
+                    _primaryDockBadgeRTs[i].SetAnchor(new Vector2(1f, 1f), new Vector2(1f, 1f));
+                    _primaryDockBadgeRTs[i].anchoredPosition = new Vector2(-16f, -16f);
+                }
+            }
+        }
+
+        private void ApplyResponsiveTypography(bool isLandscape, bool twoButtonDock)
+        {
+            int row1Font = isLandscape ? 26 : 46;
+            int row1Min = isLandscape ? 17 : 28;
+            SetResponsiveTextSize(_settingsBtnText, row1Font, row1Min);
+            SetResponsiveTextSize(_resetBtnText, row1Font, row1Min);
+            SetResponsiveTextSize(_modeQuickBtnText, row1Font, row1Min);
+
+            float row1Icon = isLandscape ? 42f : 54f;
+            float row1TextH = isLandscape ? 56f : 76f;
+            SetSquareLayoutElement(_settingsBtnIconLE, row1Icon);
+            SetSquareLayoutElement(_resetBtnIconLE, row1Icon);
+            if (_settingsBtnTextLE != null) _settingsBtnTextLE.preferredHeight = row1TextH;
+            if (_resetBtnTextLE != null) _resetBtnTextLE.preferredHeight = row1TextH;
+
+            int cardLblSize = isLandscape ? 28 : 44;
+            int cardLblMin = isLandscape ? 16 : 26;
+            SetResponsiveTextSize(_playerXLabelText, cardLblSize, cardLblMin);
+            SetResponsiveTextSize(_playerOLabelText, cardLblSize, cardLblMin);
+
+            int scoreSize = isLandscape ? 48 : 64;
+            int scoreMin = isLandscape ? 26 : 38;
+            SetResponsiveTextSize(_playerXScoreText, scoreSize, scoreMin);
+            SetResponsiveTextSize(_playerOScoreText, scoreSize, scoreMin);
+
+            SetResponsiveTextSize(StatusBannerText, isLandscape ? 29 : 42, isLandscape ? 18 : 26);
+            SetResponsiveTextSize(_turnCounterText, isLandscape ? 22 : 34, isLandscape ? 16 : 22);
+            if (_turnCounterRT != null)
+            {
+                _turnCounterRT.sizeDelta = isLandscape ? new Vector2(162f, 44f) : new Vector2(204f, 54f);
+                _turnCounterRT.anchoredPosition = new Vector2(isLandscape ? -20f : -14f, 6f);
+            }
+
+            int dockLabelSize = isLandscape ? 31 : 50;
+            int dockLabelMin = isLandscape ? 20 : 32;
+            for (int i = 0; i < _skillLabels.Count; i++)
+                SetResponsiveTextSize(_skillLabels[i], dockLabelSize, dockLabelMin);
+
+            Vector2 defaultIconSize = isLandscape ? new Vector2(76f, 76f) : new Vector2(88f, 88f);
+            for (int i = 0; i < _skillIconRTs.Count; i++)
+                if (_skillIconRTs[i] != null) _skillIconRTs[i].sizeDelta = defaultIconSize;
+
+            int badgeSize = isLandscape ? 23 : 36;
+            int badgeMin = isLandscape ? 16 : 22;
+            for (int i = 0; i < _skillBadgeTexts.Count; i++)
+                SetResponsiveTextSize(_skillBadgeTexts[i], badgeSize, badgeMin);
+
+            Vector2 badgeRectSize = isLandscape ? new Vector2(58f, 40f) : new Vector2(82f, 54f);
+            for (int i = 0; i < _skillBadgeRTs.Count; i++)
+                if (_skillBadgeRTs[i] != null) _skillBadgeRTs[i].sizeDelta = badgeRectSize;
+        }
+
+        private static void SetSquareLayoutElement(LayoutElement le, float size)
+        {
+            if (le == null) return;
+            le.minWidth = size;
+            le.preferredWidth = size;
+            le.minHeight = size;
+            le.preferredHeight = size;
+        }
+
+        private static void SetResponsiveTextSize(Text txt, int size, int minSize)
+        {
+            if (txt == null) return;
+            txt.fontSize = size;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = size;
         }
 
         private static string FormatBattleModeChip(GameMode mode, XOVariantRule variant, int boardSize)

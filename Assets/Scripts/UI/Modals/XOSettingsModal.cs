@@ -72,15 +72,15 @@ namespace XOPlayable.UI
         {
             RootObj = XOUIBuilder.CreateModalBackdrop("SettingsModal", canvasTransform, out RectTransform rt, CloseWithoutRestart);
             CardRT = rt;
-            rt.sizeDelta = new Vector2(920f, 800f);
+            rt.sizeDelta = new Vector2(1000f, 920f);
 
-            XOUIBuilder.CreateModalHeader(rt, _font, XOProceduralAssets.IconSwap, "Match Settings", 36, CloseWithoutRestart, XOUIColors.Sky600);
+            XOUIBuilder.CreateModalHeader(rt, _font, XOProceduralAssets.IconSwap, "Match Settings", 42, CloseWithoutRestart, XOUIColors.Sky600);
 
             GameObject body = XOUIBuilder.CreateUIObject("SettingsBody", rt);
             RectTransform bodyRT = body.GetComponent<RectTransform>();
             bodyRT.anchorMin = new Vector2(0f, 0f);
             bodyRT.anchorMax = new Vector2(1f, 1f);
-            bodyRT.offsetMin = new Vector2(28f, 128f);
+            bodyRT.offsetMin = new Vector2(28f, 140f);
             bodyRT.offsetMax = new Vector2(-28f, -124f);
 
             VerticalLayoutGroup vlg = body.AddComponent<VerticalLayoutGroup>();
@@ -132,14 +132,14 @@ namespace XOPlayable.UI
                 });
 
             // Bottom Primary CTA
-            Button applyBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconNewGame, "Apply & Play", new Vector2(860f, 92f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 34);
+            Button applyBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconNewGame, "Apply & Play", new Vector2(944f, 102f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 40);
             XOUIBuilder.AttachButtonIconPulse(applyBtn, 6f);
             RectTransform aRT = applyBtn.GetComponent<RectTransform>();
             aRT.anchorMin = new Vector2(0f, 0f);
             aRT.anchorMax = new Vector2(1f, 0f);
             aRT.pivot = new Vector2(0.5f, 0f);
             aRT.offsetMin = new Vector2(28f, 22f);
-            aRT.offsetMax = new Vector2(-28f, 114f);
+            aRT.offsetMax = new Vector2(-28f, 124f);
             _applyBtnText = applyBtn.GetComponentInChildren<Text>();
             applyBtn.onClick.AddListener(OnApplyClicked);
 
@@ -236,19 +236,19 @@ namespace XOPlayable.UI
             bg.raycastTarget = false;
 
             RectTransform rowRT = row.GetComponent<RectTransform>();
-            Text lbl = XOUIBuilder.CreateText(rowRT, _font, label, 30, FontStyle.Bold, TextAnchor.MiddleLeft);
+            Text lbl = XOUIBuilder.CreateText(rowRT, _font, label, 36, FontStyle.Bold, TextAnchor.MiddleLeft);
             lbl.color = XOProceduralAssets.ColInk;
             lbl.resizeTextForBestFit = true;
-            lbl.resizeTextMinSize = 22;
-            lbl.resizeTextMaxSize = 30;
+            lbl.resizeTextMinSize = 26;
+            lbl.resizeTextMaxSize = 36;
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-            lbl.rectTransform.anchorMax = new Vector2(0.36f, 1f);
+            lbl.rectTransform.anchorMax = new Vector2(0.38f, 1f);
             lbl.rectTransform.offsetMin = new Vector2(22f, 6f);
             lbl.rectTransform.offsetMax = new Vector2(-8f, -6f);
 
             GameObject right = XOUIBuilder.CreateUIObject("Options", rowRT);
             rightRT = right.GetComponent<RectTransform>();
-            rightRT.anchorMin = new Vector2(0.36f, 0f);
+            rightRT.anchorMin = new Vector2(0.38f, 0f);
             rightRT.anchorMax = new Vector2(1f, 1f);
             rightRT.offsetMin = new Vector2(6f, 12f);
             rightRT.offsetMax = new Vector2(-16f, -12f);
@@ -301,13 +301,13 @@ namespace XOPlayable.UI
 
         private Button CreateOptionButton(RectTransform parent, string label, out Text txt, Action onClick)
         {
-            Button btn = XOUIBuilder.Create3DButton(parent, _font, label, new Vector2(160f, 76f), UnselectedToggleColor, XOUIColors.Slate700, 27);
+            Button btn = XOUIBuilder.Create3DButton(parent, _font, label, new Vector2(160f, 84f), UnselectedToggleColor, XOUIColors.Slate700, 35);
             txt = btn.GetComponentInChildren<Text>();
             if (txt != null)
             {
                 txt.resizeTextForBestFit = true;
-                txt.resizeTextMinSize = 19;
-                txt.resizeTextMaxSize = 27;
+                txt.resizeTextMinSize = 24;
+                txt.resizeTextMaxSize = 35;
             }
             btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;

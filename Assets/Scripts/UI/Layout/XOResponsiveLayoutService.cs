@@ -160,12 +160,15 @@ namespace XOPlayable.UI
         private void LayoutHeader(float refW, bool isLandscape, float safeL, float safeR, float safeT)
         {
             if (_sharedHeaderRT == null) return;
-            // Generous mobile-scale top HUD chips with full safe-area awareness.
+            // Generous mobile-scale top HUD chips with full safe-area awareness, aligned edge-to-edge with content below.
             float safeAreaW = Mathf.Max(320f, refW - safeL - safeR);
             float headerW = isLandscape ? Mathf.Min(1920f, safeAreaW) : Mathf.Min(1080f, safeAreaW);
             _sharedHeaderRT.SetAnchor(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f));
-            _sharedHeaderRT.anchoredPosition = new Vector2((safeL - safeR) * 0.5f, -safeT - (isLandscape ? 16f : 16f));
+            _sharedHeaderRT.anchoredPosition = new Vector2((safeL - safeR) * 0.5f, -safeT - 16f);
             _sharedHeaderRT.sizeDelta = new Vector2(headerW, isLandscape ? 92f : 104f);
+
+            float sideInset = isLandscape ? (headerW >= 1860f ? 90f : 22f) : 14f;
+            _lobby?.ApplyHeaderLayout(sideInset, isLandscape);
         }
 
         private void LayoutModals(float refW, float refH, bool isLandscape, float safeL, float safeR, float safeT, float safeB)

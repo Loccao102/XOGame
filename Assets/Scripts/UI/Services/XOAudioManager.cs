@@ -15,7 +15,7 @@ namespace XOPlayable.UI
         private AudioSource _sfxSource;
         private AudioSource _bgmSource;
         private bool _enableBgm;
-        private int _gestureUnlockSteps;
+        private bool _bgmUnlockedOnWebGL;
 
         public bool IsMuted
         {
@@ -32,7 +32,7 @@ namespace XOPlayable.UI
         public void Initialize(GameObject host, bool enableAmbientBgm)
         {
             _enableBgm = enableAmbientBgm;
-            _gestureUnlockSteps = 0;
+            _bgmUnlockedOnWebGL = false;
 
             _sfxSource = host.AddComponent<AudioSource>();
             _sfxSource.playOnAwake = false;
@@ -48,7 +48,9 @@ namespace XOPlayable.UI
             if (_enableBgm)
             {
                 _bgmSource.clip = XOProceduralAssets.GetAmbientBgmLoop();
+#if !UNITY_WEBGL || UNITY_EDITOR
                 if (!IsMuted) _bgmSource.Play();
+#endif
             }
 
             ApplyMuteState();
@@ -71,15 +73,27 @@ namespace XOPlayable.UI
             if (!IsMuted) PlaySfx("click");
         }
 
+        /// <summary>Called once the Web AudioContext or AudioListener resumes so procedural BGM restarts cleanly.</summary>
+        public void OnAudioContextResumed(bool forceRestart = true)
+        {
+            if (IsMuted || !_enableBgm || _bgmSource == null || _bgmSource.clip == null) return;
+            _bgmUnlockedOnWebGL = true;
+            if (forceRestart || !_bgmSource.isPlaying)
+            {
+                _bgmSource.Stop();
+                _bgmSource.Play();
+            }
+        }
+
         /// <summary>Ensures the BGM loop is actively playing after user interaction on WebGL.</summary>
         public void EnsureBgmPlaying()
         {
             XOPlayableAdsBridge.Instance?.UnlockAudioFromUserGesture();
             if (IsMuted || !_enableBgm || _bgmSource == null || _bgmSource.clip == null) return;
 
-            if (_gestureUnlockSteps < 2)
+            if (!_bgmUnlockedOnWebGL)
             {
-                _gestureUnlockSteps++;
+                _bgmUnlockedOnWebGL = true;
                 _bgmSource.Stop();
                 _bgmSource.Play();
                 return;

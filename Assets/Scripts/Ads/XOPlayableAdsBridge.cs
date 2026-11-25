@@ -89,6 +89,9 @@ namespace XOPlayable.Ads
         private bool _isHostAudioEnabled = true;
         private bool _isHostPaused;
         private bool _isBrowserHidden;
+        private bool _wasAudioMuted;
+
+        public event Action OnAudioResumed;
 
         /// <summary>Returns true when a store-linked ad campaign mistakenly points to the generic Play Store URL or omits its target URL.</summary>
         public bool HasInvalidStoreUrlConfiguration()
@@ -164,21 +167,44 @@ namespace XOPlayable.Ads
             ApplyHostLifecycleState();
         }
 
+        // Called from XOPlayableWebGLBridge.jslib after Web AudioContext.resume() resolves
+        public void OnAudioContextResumed(string _ = "")
+        {
+            _hasWindowFocus = true;
+            _isBrowserHidden = false;
+            _isApplicationPaused = false;
+            ApplyHostLifecycleState();
+            OnAudioResumed?.Invoke();
+        }
+
         private void ApplyHostLifecycleState()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Do not mute on transient iframe focus loss while the browser tab remains visible.
+            bool shouldMute = _isApplicationPaused || !_isHostAudioEnabled || _isHostPaused || _isBrowserHidden;
+#else
             bool shouldMute = !_hasWindowFocus || _isApplicationPaused || !_isHostAudioEnabled || _isHostPaused || _isBrowserHidden;
+#endif
             AudioListener.pause = shouldMute;
             AudioListener.volume = shouldMute ? 0f : 1f;
             Time.timeScale = (_isHostPaused || _isBrowserHidden) ? 0f : 1f;
+
+            bool unmutedNow = _wasAudioMuted && !shouldMute;
+            _wasAudioMuted = shouldMute;
+            if (unmutedNow)
+            {
+                OnAudioResumed?.Invoke();
+            }
         }
 
         /// <summary>Ensures WebGL AudioContext and AudioListener are active and unpaused upon direct user interaction.</summary>
         public void UnlockAudioFromUserGesture()
         {
-            if (!_hasWindowFocus || _isBrowserHidden)
+            if (!_hasWindowFocus || _isBrowserHidden || _isApplicationPaused)
             {
                 _hasWindowFocus = true;
                 _isBrowserHidden = false;
+                _isApplicationPaused = false;
                 ApplyHostLifecycleState();
             }
 #if UNITY_WEBGL && !UNITY_EDITOR

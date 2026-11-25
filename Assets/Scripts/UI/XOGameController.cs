@@ -68,6 +68,7 @@ namespace XOPlayable.UI
         private XOTacticalSkillsController _skills;
         private XOMatchOutcomeService _outcomes;
         private XOMatchSessionController _matchSession;
+        private XOPlayableAdsBridge _adsBridge;
         private bool _returnToResultAfterCaravan;
 
         // Preserves Normal/Basic mode settings whenever the player enters Tower so Home ALWAYS keeps its green Play button.
@@ -157,6 +158,30 @@ namespace XOPlayable.UI
             ApplyThemeToAllUI();
             SetScreenState(ScreenState.Lobby);
         }
+
+        private void Start()
+        {
+            _adsBridge = XOPlayableAdsBridge.Instance;
+            if (_adsBridge == null) _adsBridge = GetComponent<XOPlayableAdsBridge>();
+            if (_adsBridge != null)
+            {
+                _adsBridge.OnAudioResumed += HandleAudioResumed;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_store != null)
+            {
+                _store.OnEconomyChanged -= RefreshHeaderAndProgressionUI;
+            }
+            if (_adsBridge != null)
+            {
+                _adsBridge.OnAudioResumed -= HandleAudioResumed;
+            }
+        }
+
+        private void HandleAudioResumed() => _audio?.OnAudioContextResumed(forceRestart: true);
 
         private void Update()
         {
@@ -524,7 +549,7 @@ namespace XOPlayable.UI
             // and Mobile Portrait (full-height sheets + centered floating dialog cards).
             _layout.RegisterModalCards(
                 (_modeModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1780f)),
-                (_settingsModal.CardRT, new Vector2(760f, 680f), new Vector2(920f, 800f)),
+                (_settingsModal.CardRT, new Vector2(820f, 740f), new Vector2(1000f, 920f)),
                 (_relicLibraryModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1780f)),
                 (_towerModal.CardRT, new Vector2(1060f, 1240f), new Vector2(1000f, 1480f)),
                 (_caravanModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1760f)),
@@ -533,8 +558,8 @@ namespace XOPlayable.UI
                 (_leaderboardModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1800f)),
                 (_luckyWheelModal.CardRT, new Vector2(980f, 960f), new Vector2(1000f, 1700f)),
                 (_guideModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1780f)),
-                (_resultModals.ReviveCardRT, new Vector2(720f, 610f), new Vector2(880f, 610f)),
-                (_resultModals.ResultCardRT, new Vector2(700f, 740f), new Vector2(880f, 770f)),
+                (_resultModals.ReviveCardRT, new Vector2(760f, 680f), new Vector2(1000f, 720f)),
+                (_resultModals.ResultCardRT, new Vector2(740f, 820f), new Vector2(1000f, 880f)),
                 (XOPlayableAdsBridge.Instance?.AdCardRT, new Vector2(680f, 540f), new Vector2(880f, 580f)));
             _resultModals.SetModalResizeCallback(_layout.UpdateModalTargetSize);
             _relicInfoPopup.SetModalResizeCallback(_layout.UpdateModalTargetSize);

@@ -416,11 +416,11 @@ namespace XOPlayable.UI
             badgeBg.raycastTarget = false;
             CreateIconImage(iconBadge.GetComponent<RectTransform>(), icon, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(42f, 42f));
 
-            int titleSize = Mathf.Max(fontSize, 38);
+            int titleSize = Mathf.Max(fontSize, 42);
             Text titleText = CreateText(headerRT, font, title, titleSize, FontStyle.Bold, TextAnchor.MiddleCenter);
             titleText.color = Color.white;
             titleText.resizeTextForBestFit = true;
-            titleText.resizeTextMinSize = 24;
+            titleText.resizeTextMinSize = 26;
             titleText.resizeTextMaxSize = titleSize;
             Shadow titleShadow = titleText.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0.06f, 0.10f, 0.22f, 0.36f);
@@ -493,11 +493,11 @@ namespace XOPlayable.UI
 
             crestIconImg = CreateIconImage(crestRT, icon, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(72f, 72f));
 
-            Text titleText = CreateText(plateRT, font, title, 40, FontStyle.Bold, TextAnchor.MiddleCenter);
+            Text titleText = CreateText(plateRT, font, title, 46, FontStyle.Bold, TextAnchor.MiddleCenter);
             titleText.color = Color.white;
             titleText.resizeTextForBestFit = true;
-            titleText.resizeTextMinSize = 25;
-            titleText.resizeTextMaxSize = 40;
+            titleText.resizeTextMinSize = 28;
+            titleText.resizeTextMaxSize = 46;
             titleText.rectTransform.offsetMin = new Vector2(84f, 12f);
             titleText.rectTransform.offsetMax = new Vector2(-84f, -66f);
             Shadow titleShadow = titleText.gameObject.AddComponent<Shadow>();

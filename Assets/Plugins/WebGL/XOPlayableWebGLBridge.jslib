@@ -10,7 +10,7 @@ mergeInto(LibraryManager.library, {
 
         try {
             if (typeof window !== 'undefined') {
-                // Unlock WebGL AudioContext on init and on user interaction (Unity 6 closure WEBAudio + autoplay policy)
+                // Unlock WebGL AudioContext cleanly on init and on user interaction (let Unity 6 onstatechange drain pending sounds)
                 var unlockAudio = function () {
                     try {
                         var wa = (typeof WEBAudio !== 'undefined' && WEBAudio)
@@ -18,12 +18,13 @@ mergeInto(LibraryManager.library, {
                             : ((typeof Module !== 'undefined' && Module.WEBAudio) ? Module.WEBAudio : null);
                         if (wa && wa.audioContext) {
                             var ctx = wa.audioContext;
-                            if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                            if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
                                 ctx.resume().then(function () {
-                                    wa.contextIsRunning = true;
+                                    try { SendMessage(cbObj, 'OnAudioContextResumed', ''); } catch (e) {}
                                 }).catch(function () {});
-                            } else if (ctx.state === 'running') {
-                                wa.contextIsRunning = true;
+                            } else if (ctx.state === 'running' && !window.__xoNotifiedAudioRunning) {
+                                window.__xoNotifiedAudioRunning = true;
+                                try { SendMessage(cbObj, 'OnAudioContextResumed', ''); } catch (e) {}
                             }
                         }
                     } catch (err) {}
@@ -33,11 +34,11 @@ mergeInto(LibraryManager.library, {
 
                 if (!window.__xoAudioUnlockBound) {
                     window.__xoAudioUnlockBound = true;
-                    window.addEventListener('pointerdown', unlockAudio, { passive: true });
-                    window.addEventListener('mousedown', unlockAudio, { passive: true });
-                    window.addEventListener('touchstart', unlockAudio, { passive: true });
-                    window.addEventListener('click', unlockAudio, { passive: true });
-                    window.addEventListener('keydown', unlockAudio, { passive: true });
+                    window.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true });
+                    window.addEventListener('mousedown', unlockAudio, { passive: true, capture: true });
+                    window.addEventListener('touchstart', unlockAudio, { passive: true, capture: true });
+                    window.addEventListener('click', unlockAudio, { passive: true, capture: true });
+                    window.addEventListener('keydown', unlockAudio, { passive: true, capture: true });
                 }
 
                 // Attach browser visibility/blur mute hooks once for non-YouTube containers
@@ -49,18 +50,40 @@ mergeInto(LibraryManager.library, {
                         } catch (err) {}
                     };
                     document.addEventListener('visibilitychange', function () {
-                        syncHidden(!!document.hidden);
+                        var hidden = !!document.hidden;
+                        syncHidden(hidden);
+                        if (!hidden) unlockAudio();
                     });
                     window.addEventListener('blur', function () {
                         if (document.hidden) syncHidden(true);
                     });
-                    window.addEventListener('focus', function () { syncHidden(false); });
-                    window.addEventListener('pointerdown', function () { syncHidden(false); }, { passive: true });
+                    window.addEventListener('focus', function () {
+                        syncHidden(false);
+                        unlockAudio();
+                    });
+                    window.addEventListener('pointerdown', function () { syncHidden(false); }, { passive: true, capture: true });
                     window.addEventListener('pagehide', function () { syncHidden(true); });
                 }
 
-                // YouTube Playables SDK lifecycle hooks (only when hosted inside the YouTube Playables iframe)
-                var isYouTubeIframe = (window.self !== window.top) && window.ytgame && (window.ytgame.IN_PLAYABLES_ENV === true);
+                // Strictly verify ancestor origin / referrer is actually YouTube before binding YouTube Playables audio/pause hooks
+                var ytHostRegex = /(^|\/\/|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|googleusercontent\.com|ytimg\.com)(\/|:|$)/i;
+                var isYouTubeHost = false;
+                try {
+                    var origins = window.location && window.location.ancestorOrigins;
+                    if (origins && origins.length > 0) {
+                        for (var oi = 0; oi < origins.length; oi++) {
+                            if (ytHostRegex.test(origins[oi] || '')) {
+                                isYouTubeHost = true;
+                                break;
+                            }
+                        }
+                    } else if (typeof document !== 'undefined' && document.referrer) {
+                        isYouTubeHost = ytHostRegex.test(document.referrer);
+                    }
+                } catch (e) {}
+
+                // YouTube Playables SDK lifecycle hooks (only when hosted inside a real YouTube Playables iframe)
+                var isYouTubeIframe = isYouTubeHost && (window.self !== window.top) && window.ytgame && (window.ytgame.IN_PLAYABLES_ENV === true);
                 if (window.ytgame) {
                     if (window.ytgame.game && typeof window.ytgame.game.firstFrameReady === 'function') {
                         window.ytgame.game.firstFrameReady();
@@ -180,18 +203,15 @@ mergeInto(LibraryManager.library, {
         try {
             if (typeof window !== 'undefined' && typeof window.__xoUnlockAudioFn === 'function') {
                 window.__xoUnlockAudioFn();
+                return;
             }
             var wa = (typeof WEBAudio !== 'undefined' && WEBAudio)
                 ? WEBAudio
                 : ((typeof Module !== 'undefined' && Module.WEBAudio) ? Module.WEBAudio : null);
             if (wa && wa.audioContext) {
                 var ctx = wa.audioContext;
-                if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-                    ctx.resume().then(function () {
-                        wa.contextIsRunning = true;
-                    }).catch(function () {});
-                } else if (ctx.state === 'running') {
-                    wa.contextIsRunning = true;
+                if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
+                    ctx.resume().catch(function () {});
                 }
             }
         } catch (e) {}

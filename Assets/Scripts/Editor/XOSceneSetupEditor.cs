@@ -110,6 +110,8 @@ namespace XOPlayable.EditorTools
             PlayerSettings.productName = "Gomoku Tower";
             PlayerSettings.runInBackground = false; // Mandatory for Google/YouTube Playables to pause audio in background
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
 
             // Optimize WebGL / Mobile bundle size for <= 5 MB Playable upload
             PlayerSettings.stripEngineCode = true;
@@ -120,7 +122,7 @@ namespace XOPlayable.EditorTools
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
             PlayerSettings.WebGL.nameFilesAsHashes = false;
-            PlayerSettings.WebGL.dataCaching = false;
+            PlayerSettings.WebGL.dataCaching = true;
 
             AssetDatabase.SaveAssets();
             if (showDialog)
@@ -545,12 +547,31 @@ pause";
             File.WriteAllText(batPath, batContent);
         }
 
+        private static string LoadMyGLogoDataUri()
+        {
+            string[] candidates =
+            {
+                "Assets/Resources/XOUI/logo_myg.png",
+                "Assets/Logo  myG.png"
+            };
+            foreach (string path in candidates)
+            {
+                if (!File.Exists(path)) continue;
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes != null && bytes.Length > 0)
+                {
+                    return "data:image/png;base64," + System.Convert.ToBase64String(bytes);
+                }
+            }
+            return "";
+        }
+
         private static void PatchPlayableIndexHtml(string indexHtmlPath)
         {
             if (!File.Exists(indexHtmlPath)) return;
             string html = File.ReadAllText(indexHtmlPath);
 
-            // Inject full-screen responsive playable CSS & prevent mobile touch-scroll bounce
+            // Inject full-screen responsive playable CSS, minimalist white myG loading screen, and mobile touch lock.
             string playableCss = @"
   <style>
     * { box-sizing: border-box; }
@@ -560,10 +581,11 @@ pause";
       width: 100% !important;
       height: 100% !important;
       overflow: hidden !important;
-      background: #0B1120 !important;
+      background: #FFFFFF !important;
       touch-action: none !important;
       user-select: none !important;
       -webkit-user-select: none !important;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
     }
     #unity-container, #unity-container.unity-desktop, #unity-container.unity-mobile {
       position: fixed !important;
@@ -576,7 +598,7 @@ pause";
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
-      background: #0B1120 !important;
+      background: #FFFFFF !important;
     }
     #unity-canvas, #unity-canvas.unity-mobile {
       width: 100% !important;
@@ -588,19 +610,91 @@ pause";
       top: 0 !important;
       left: 0 !important;
       margin: auto !important;
-      background: #0B1120 !important;
+      background: #FFFFFF !important;
     }
     #unity-loading-bar {
-      position: absolute !important;
-      left: 50% !important;
-      top: 50% !important;
-      transform: translate(-50%, -50%) !important;
+      position: fixed !important;
+      inset: 0 !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      transform: none !important;
+      margin: 0 !important;
       z-index: 100 !important;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF !important;
+      transition: opacity 0.1s ease-out;
+    }
+    #unity-loading-bar.xo-loader-hide {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    .myg-loader-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .myg-logo {
+      display: block;
+      width: clamp(144px, 42vw, 200px);
+      height: auto;
+      margin-bottom: 22px;
+    }
+    .myg-bar-track {
+      width: clamp(190px, 56vw, 260px);
+      height: 10px;
+      border-radius: 999px;
+      background: #EAECEF;
+      overflow: hidden;
+    }
+    #unity-progress-bar-full.myg-bar-fill {
+      width: 0%;
+      height: 100% !important;
+      margin: 0 !important;
+      border-radius: 999px !important;
+      background: linear-gradient(90deg, #5DC046 0%, #4BA636 100%) !important;
+      transition: width 0.1s linear;
+    }
+    .myg-pct {
+      margin-top: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #4FA638;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    #unity-warning {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 200;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
     }
     #unity-footer {
       display: none !important;
     }
   </style>";
+
+            html = System.Text.RegularExpressions.Regex.Replace(
+                html,
+                @"<title>[\s\S]*?</title>",
+                "<title>Gomoku Tower · myG</title>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            html = System.Text.RegularExpressions.Regex.Replace(
+                html,
+                @"\s*<link\s+rel=[""']stylesheet[""']\s+href=[""']TemplateData/style\.css[""']\s*/?>",
+                "",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
             if (!html.Contains("viewport-fit=cover"))
             {
@@ -634,12 +728,84 @@ pause";
                 }
             }
 
+            // Replace default Unity loading bar markup with minimalist white myG loading screen.
+            string logoDataUri = LoadMyGLogoDataUri();
+            string mygImgTag = !string.IsNullOrEmpty(logoDataUri)
+                ? $"<img class=\"myg-logo\" src=\"{logoDataUri}\" alt=\"myG\">"
+                : "<span style=\"font-weight:800;font-size:32px;color:#4FA638;margin-bottom:22px;display:block;\">myG</span>";
+
+            string loaderHtml =
+@"<!-- XO_LOADER_START -->
+      <div id=""unity-loading-bar"">
+        <div class=""myg-loader-stack"">
+          " + mygImgTag + @"
+          <div class=""myg-bar-track"">
+            <div id=""unity-progress-bar-full"" class=""myg-bar-fill""></div>
+          </div>
+          <div id=""xo-load-pct"" class=""myg-pct"">0%</div>
+        </div>
+      </div>
+<!-- XO_LOADER_END -->";
+
+            if (html.Contains("<!-- XO_LOADER_START -->") && html.Contains("<!-- XO_LOADER_END -->"))
+            {
+                html = System.Text.RegularExpressions.Regex.Replace(
+                    html,
+                    @"<!-- XO_LOADER_START -->[\s\S]*?<!-- XO_LOADER_END -->",
+                    loaderHtml);
+            }
+            else
+            {
+                html = System.Text.RegularExpressions.Regex.Replace(
+                    html,
+                    @"<div\s+id=[""']unity-loading-bar[""'][^>]*>[\s\S]*?<div\s+id=[""']unity-progress-bar-full[""'][^>]*>\s*</div>[\s\S]*?</div>\s*</div>",
+                    loaderHtml);
+            }
+
             // Override hardcoded desktop resolution in Unity's JS template (960px / 600px)
             html = html.Replace("canvas.style.width = \"960px\";", "canvas.style.width = \"100%\";");
             html = html.Replace("canvas.style.height = \"600px\";", "canvas.style.height = \"100%\";");
 
             // Enable automatic IndexedDB sync for PlayerPrefs persistence on YouTube Playables & Web Portals
             html = html.Replace("// config.autoSyncPersistentDataPath = true;", "config.autoSyncPersistentDataPath = true;");
+
+            // Define fast loader helpers BEFORE wiring callbacks so window.__xoUpdateLoadProgress and window.__xoHideLoader always exist.
+            string loaderHelpersJs = @"
+      window.__xoUpdateLoadProgress = function(progress) {
+        var pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+        var bar = document.querySelector('#unity-progress-bar-full');
+        if (bar) bar.style.width = pct + '%';
+        var pctEl = document.querySelector('#xo-load-pct');
+        if (pctEl) pctEl.textContent = pct + '%';
+      };
+      window.__xoHideLoader = function() {
+        var bar = document.querySelector('#unity-progress-bar-full');
+        if (bar) bar.style.width = '100%';
+        var pctEl = document.querySelector('#xo-load-pct');
+        if (pctEl) pctEl.textContent = '100%';
+        var loader = document.querySelector('#unity-loading-bar');
+        if (!loader) return;
+        loader.classList.add('xo-loader-hide');
+        setTimeout(function() { loader.style.display = 'none'; }, 110);
+      };
+";
+            if (!html.Contains("window.__xoHideLoader = function") && html.Contains("var canvas = document.querySelector(\"#unity-canvas\");"))
+            {
+                html = html.Replace(
+                    "var canvas = document.querySelector(\"#unity-canvas\");",
+                    "var canvas = document.querySelector(\"#unity-canvas\");\n" + loaderHelpersJs);
+            }
+
+            // Wire progress percentage & instant fade-out helper
+            html = html.Replace(
+                "document.querySelector(\"#unity-loading-bar\").style.display = \"block\";",
+                "document.querySelector(\"#unity-loading-bar\").style.display = \"flex\";");
+            html = html.Replace(
+                "document.querySelector(\"#unity-progress-bar-full\").style.width = 100 * progress + \"%\";",
+                "window.__xoUpdateLoadProgress && window.__xoUpdateLoadProgress(progress);");
+            html = html.Replace(
+                "document.querySelector(\"#unity-loading-bar\").style.display = \"none\";",
+                "window.__xoHideLoader && window.__xoHideLoader();");
 
             // Inject local file:// protocol helper warning if opened directly
             string fileWarningJs = @"

@@ -121,20 +121,18 @@ namespace XOPlayable.UI
                 RectTransform barRT = barObj.GetComponent<RectTransform>();
                 barRT.anchorMin = new Vector2(0f, 0f);
                 barRT.anchorMax = new Vector2(0f, 1f);
-                barRT.offsetMin = new Vector2(12f, 12f);
-                barRT.offsetMax = new Vector2(22f, -12f);
+                barRT.offsetMin = new Vector2(12f, 14f);
+                barRT.offsetMax = new Vector2(20f, -14f);
                 _botChatAccentImg = barObj.AddComponent<Image>();
-                _botChatAccentImg.sprite = XOProceduralAssets.PillSprite;
-                _botChatAccentImg.type = Image.Type.Sliced;
                 _botChatAccentImg.color = XOProceduralAssets.ColCoral;
                 _botChatAccentImg.raycastTarget = false;
 
-                _botChatText = XOUIBuilder.CreateText(innerRT, _font, "", 26, FontStyle.Normal, TextAnchor.MiddleLeft);
+                _botChatText = XOUIBuilder.CreateText(innerRT, _font, "", 38, FontStyle.Normal, TextAnchor.MiddleLeft);
                 _botChatText.color = XOProceduralAssets.ColInk;
                 _botChatText.supportRichText = true;
                 _botChatText.resizeTextForBestFit = true;
-                _botChatText.resizeTextMinSize = 19;
-                _botChatText.resizeTextMaxSize = 26;
+                _botChatText.resizeTextMinSize = 26;
+                _botChatText.resizeTextMaxSize = 38;
                 _botChatText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 _botChatText.verticalOverflow = VerticalWrapMode.Truncate;
                 _botChatText.rectTransform.offsetMin = new Vector2(36f, 6f);
@@ -281,10 +279,18 @@ namespace XOPlayable.UI
             bRT.localScale = new Vector3(s, s, 1f);
 
             float halfH = _fxOverlayRT.rect.height * 0.5f;
-            if (IsLandscapeOverlay())
+            bool isLandscape = IsLandscapeOverlay();
+            if (_botChatText != null)
             {
-                bRT.sizeDelta = new Vector2(780f, 82f);
-                float halfScaledH = 82f * 0.5f * s;
+                int chatFont = isLandscape ? 26 : 38;
+                _botChatText.fontSize = chatFont;
+                _botChatText.resizeTextMinSize = isLandscape ? 19 : 26;
+                _botChatText.resizeTextMaxSize = chatFont;
+            }
+            if (isLandscape)
+            {
+                bRT.sizeDelta = new Vector2(780f, 84f);
+                float halfScaledH = 84f * 0.5f * s;
                 if (_boardOuterFrameRT != null && _boardOuterFrameRT.parent != null)
                 {
                     Vector3 localPos = _fxOverlayRT.InverseTransformPoint(_boardOuterFrameRT.parent.TransformPoint(new Vector3(475f, -492f, 0f)));
@@ -298,10 +304,10 @@ namespace XOPlayable.UI
             }
             else
             {
-                bRT.sizeDelta = new Vector2(960f, 84f);
+                bRT.sizeDelta = new Vector2(1052f, 108f);
                 Vector3 localBot = _fxOverlayRT.InverseTransformPoint(BoardAnchorWorld(-1));
-                float halfScaledH = 84f * 0.5f * s;
-                float targetY = localBot.y - halfScaledH - 12f * s;
+                float halfScaledH = 108f * 0.5f * s;
+                float targetY = localBot.y - halfScaledH - 14f * s;
                 float minY = -halfH + halfScaledH + 14f;
                 bRT.anchoredPosition = new Vector2(localBot.x, Mathf.Max(targetY, minY));
             }
@@ -317,11 +323,15 @@ namespace XOPlayable.UI
             if (_fxOverlayRT == null) return;
             DismissActiveTopBanner();
 
+            bool isLandscape = IsLandscapeOverlay();
+            float w = isLandscape ? 880f : 1040f;
+            float h = isLandscape ? 108f : 134f;
+
             GameObject bannerObj = XOUIBuilder.CreateUIObject("CalloutBanner", _fxOverlayRT);
             _activeTransientFx.Add(bannerObj);
             _activeTopBannerObj = bannerObj;
             RectTransform rt = bannerObj.GetComponent<RectTransform>();
-            PositionTopToastBanner(rt, 880f, 108f);
+            PositionTopToastBanner(rt, w, h);
 
             CanvasGroup cg = bannerObj.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
@@ -355,35 +365,35 @@ namespace XOPlayable.UI
             barRT.anchorMin = new Vector2(0f, 0f);
             barRT.anchorMax = new Vector2(0f, 1f);
             barRT.offsetMin = new Vector2(12f, 14f);
-            barRT.offsetMax = new Vector2(22f, -14f);
+            barRT.offsetMax = new Vector2(20f, -14f);
             Image barImg = barObj.AddComponent<Image>();
-            barImg.sprite = XOProceduralAssets.PillSprite;
-            barImg.type = Image.Type.Sliced;
             barImg.color = Color.Lerp(accentColor, Color.white, 0.18f);
             barImg.raycastTarget = false;
 
-            Text tTitle = XOUIBuilder.CreateText(innerRT, _font, title, 30, FontStyle.Normal, TextAnchor.MiddleCenter);
+            int titleFont = isLandscape ? 30 : 40;
+            Text tTitle = XOUIBuilder.CreateText(innerRT, _font, title, titleFont, FontStyle.Normal, TextAnchor.MiddleCenter);
             tTitle.rectTransform.anchorMin = new Vector2(0f, 0.48f);
             tTitle.rectTransform.anchorMax = new Vector2(1f, 0.94f);
             tTitle.rectTransform.offsetMin = new Vector2(34f, 0f);
             tTitle.rectTransform.offsetMax = new Vector2(-26f, 0f);
             tTitle.resizeTextForBestFit = true;
-            tTitle.resizeTextMinSize = 21;
-            tTitle.resizeTextMaxSize = 30;
+            tTitle.resizeTextMinSize = isLandscape ? 21 : 28;
+            tTitle.resizeTextMaxSize = titleFont;
             tTitle.color = Color.Lerp(accentColor, Color.white, 0.65f);
             tTitle.raycastTarget = false;
             Shadow titleSh = tTitle.gameObject.AddComponent<Shadow>();
             titleSh.effectColor = new Color(0.04f, 0.06f, 0.12f, 0.45f);
             titleSh.effectDistance = new Vector2(0f, -1.5f);
 
-            Text tSub = XOUIBuilder.CreateText(innerRT, _font, subtitle, 23, FontStyle.Normal, TextAnchor.MiddleCenter);
+            int subFont = isLandscape ? 23 : 32;
+            Text tSub = XOUIBuilder.CreateText(innerRT, _font, subtitle, subFont, FontStyle.Normal, TextAnchor.MiddleCenter);
             tSub.rectTransform.anchorMin = new Vector2(0f, 0.08f);
             tSub.rectTransform.anchorMax = new Vector2(1f, 0.48f);
             tSub.rectTransform.offsetMin = new Vector2(34f, 0f);
             tSub.rectTransform.offsetMax = new Vector2(-26f, 0f);
             tSub.resizeTextForBestFit = true;
-            tSub.resizeTextMinSize = 17;
-            tSub.resizeTextMaxSize = 23;
+            tSub.resizeTextMinSize = isLandscape ? 17 : 22;
+            tSub.resizeTextMaxSize = subFont;
             tSub.color = XOUIColors.Slate100;
             tSub.raycastTarget = false;
 
@@ -753,11 +763,15 @@ namespace XOPlayable.UI
             _playSfx?.Invoke("boss_horn");
             SpawnScreenFlash(elementalColor, 0.18f);
 
+            bool isLandscape = IsLandscapeOverlay();
+            float w = isLandscape ? 920f : 1040f;
+            float h = isLandscape ? 118f : 144f;
+
             GameObject cutIn = XOUIBuilder.CreateUIObject("BossCutIn", _fxOverlayRT);
             _activeTransientFx.Add(cutIn);
             _activeTopBannerObj = cutIn;
             RectTransform rt = cutIn.GetComponent<RectTransform>();
-            PositionTopToastBanner(rt, 920f, 118f);
+            PositionTopToastBanner(rt, w, h);
 
             CanvasGroup cg = cutIn.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
@@ -791,10 +805,8 @@ namespace XOPlayable.UI
             barRT.anchorMin = new Vector2(0f, 0f);
             barRT.anchorMax = new Vector2(0f, 1f);
             barRT.offsetMin = new Vector2(12f, 14f);
-            barRT.offsetMax = new Vector2(22f, -14f);
+            barRT.offsetMax = new Vector2(20f, -14f);
             Image barImg = barObj.AddComponent<Image>();
-            barImg.sprite = XOProceduralAssets.PillSprite;
-            barImg.type = Image.Type.Sliced;
             barImg.color = Color.Lerp(elementalColor, Color.white, 0.22f);
             barImg.raycastTarget = false;
 
@@ -805,8 +817,9 @@ namespace XOPlayable.UI
                 mRT.anchorMin = new Vector2(0f, 0.5f);
                 mRT.anchorMax = new Vector2(0f, 0.5f);
                 mRT.pivot = new Vector2(0.5f, 0.5f);
-                mRT.anchoredPosition = new Vector2(72f, 0f);
-                mRT.sizeDelta = new Vector2(76f, 76f);
+                float badgeDim = isLandscape ? 76f : 90f;
+                mRT.anchoredPosition = new Vector2(isLandscape ? 72f : 80f, 0f);
+                mRT.sizeDelta = new Vector2(badgeDim, badgeDim);
                 Image mImg = badgeObj.AddComponent<Image>();
                 mImg.sprite = XOProceduralAssets.CircleSprite;
                 mImg.color = Color.Lerp(elementalColor, Color.white, 0.24f);
@@ -816,32 +829,35 @@ namespace XOPlayable.UI
                 RectTransform iRT = iconObj.GetComponent<RectTransform>();
                 iRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
                 iRT.anchoredPosition = Vector2.zero;
-                iRT.sizeDelta = new Vector2(54f, 54f);
+                float iconDim = isLandscape ? 54f : 64f;
+                iRT.sizeDelta = new Vector2(iconDim, iconDim);
                 Image iImg = iconObj.AddComponent<Image>();
                 iImg.sprite = emblem;
                 iImg.preserveAspect = true;
                 iImg.raycastTarget = false;
             }
 
-            float leftPad = emblem != null ? 128f : 38f;
-            Text tTitle = XOUIBuilder.CreateText(innerRT, _font, bossName, 31, FontStyle.Normal, TextAnchor.LowerLeft);
+            float leftPad = emblem != null ? (isLandscape ? 128f : 144f) : 38f;
+            int titleFont = isLandscape ? 31 : 42;
+            Text tTitle = XOUIBuilder.CreateText(innerRT, _font, bossName, titleFont, FontStyle.Normal, TextAnchor.LowerLeft);
             tTitle.rectTransform.anchorMin = new Vector2(0f, 0.48f);
             tTitle.rectTransform.anchorMax = new Vector2(1f, 0.93f);
             tTitle.rectTransform.offsetMin = new Vector2(leftPad, 0f);
             tTitle.rectTransform.offsetMax = new Vector2(-26f, 0f);
             tTitle.color = Color.white;
-            tTitle.resizeTextForBestFit = true; tTitle.resizeTextMinSize = 22; tTitle.resizeTextMaxSize = 31;
+            tTitle.resizeTextForBestFit = true; tTitle.resizeTextMinSize = isLandscape ? 22 : 28; tTitle.resizeTextMaxSize = titleFont;
             Shadow titleSh = tTitle.gameObject.AddComponent<Shadow>();
             titleSh.effectColor = new Color(0.04f, 0.06f, 0.12f, 0.45f);
             titleSh.effectDistance = new Vector2(0f, -1.5f);
 
-            Text tSub = XOUIBuilder.CreateText(innerRT, _font, subtitle, 23, FontStyle.Normal, TextAnchor.UpperLeft);
+            int subFont = isLandscape ? 23 : 32;
+            Text tSub = XOUIBuilder.CreateText(innerRT, _font, subtitle, subFont, FontStyle.Normal, TextAnchor.UpperLeft);
             tSub.rectTransform.anchorMin = new Vector2(0f, 0.08f);
             tSub.rectTransform.anchorMax = new Vector2(1f, 0.48f);
             tSub.rectTransform.offsetMin = new Vector2(leftPad, 0f);
             tSub.rectTransform.offsetMax = new Vector2(-26f, 0f);
             tSub.color = XOUIColors.Amber100;
-            tSub.resizeTextForBestFit = true; tSub.resizeTextMinSize = 17; tSub.resizeTextMaxSize = 23;
+            tSub.resizeTextForBestFit = true; tSub.resizeTextMinSize = isLandscape ? 17 : 22; tSub.resizeTextMaxSize = subFont;
 
             _activeTopBannerCoroutine = _host.StartCoroutine(AnimateTopBannerRoutine(cutIn, rt, cg, rt.localScale, 1.50f));
         }

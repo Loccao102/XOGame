@@ -92,24 +92,24 @@ namespace XOPlayable.UI
         {
             ReviveModalRoot = XOUIBuilder.CreateModalBackdrop("ReviveModal", canvasTransform, out RectTransform rt);
             ReviveCardRT = rt;
-            rt.sizeDelta = new Vector2(880f, 610f);
+            rt.sizeDelta = new Vector2(1000f, 720f);
 
             _reviveTitleText = XOUIBuilder.CreateHeroDialogHeader(
                 rt, _font, XOProceduralAssets.IconShield, "Second Chance", XOUIColors.Amber500,
                 out _, out _, out _);
 
             // Clean airy explanation directly on the warm-ivory floating surface (zero bulky gray box)
-            _reviveDescText = XOUIBuilder.CreateText(rt, _font, "", 30, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _reviveDescText = XOUIBuilder.CreateText(rt, _font, "", 38, FontStyle.Bold, TextAnchor.MiddleCenter);
             _reviveDescText.color = XOUIColors.Slate700;
-            _reviveDescText.lineSpacing = 1.28f;
+            _reviveDescText.lineSpacing = 1.24f;
             _reviveDescText.resizeTextForBestFit = true;
-            _reviveDescText.resizeTextMinSize = 21;
-            _reviveDescText.resizeTextMaxSize = 30;
+            _reviveDescText.resizeTextMinSize = 26;
+            _reviveDescText.resizeTextMaxSize = 38;
             _reviveDescText.rectTransform.anchorMin = new Vector2(0f, 1f);
             _reviveDescText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _reviveDescText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _reviveDescText.rectTransform.offsetMin = new Vector2(40f, -296f);
-            _reviveDescText.rectTransform.offsetMax = new Vector2(-40f, -162f);
+            _reviveDescText.rectTransform.offsetMin = new Vector2(36f, -336f);
+            _reviveDescText.rectTransform.offsetMax = new Vector2(-36f, -156f);
 
             // Structured pastel benefit chips row
             GameObject perksRow = XOUIBuilder.CreateUIObject("RevivePerksRow", rt);
@@ -117,8 +117,8 @@ namespace XOPlayable.UI
             prRT.anchorMin = new Vector2(0f, 1f);
             prRT.anchorMax = new Vector2(1f, 1f);
             prRT.pivot = new Vector2(0.5f, 1f);
-            prRT.offsetMin = new Vector2(36f, -368f);
-            prRT.offsetMax = new Vector2(-36f, -310f);
+            prRT.offsetMin = new Vector2(32f, -416f);
+            prRT.offsetMax = new Vector2(-32f, -346f);
             HorizontalLayoutGroup prHlg = perksRow.AddComponent<HorizontalLayoutGroup>();
             prHlg.childAlignment = TextAnchor.MiddleCenter;
             prHlg.spacing = 14f;
@@ -127,18 +127,18 @@ namespace XOPlayable.UI
             prHlg.childForceExpandWidth = false;
             prHlg.childForceExpandHeight = false;
 
-            XOUIBuilder.CreateInfoChip(prRT, _font, XOProceduralAssets.IconUndo, "Undo Last Move", XOUIColors.Sky50, XOUIColors.Sky600, 56f, 24);
-            XOUIBuilder.CreateInfoChip(prRT, _font, XOProceduralAssets.IconHint, "Highlight Block", XOUIColors.Amber100, XOUIColors.Amber700, 56f, 24);
+            XOUIBuilder.CreateInfoChip(prRT, _font, XOProceduralAssets.IconUndo, "Undo Last Move", XOUIColors.Sky50, XOUIColors.Sky600, 66f, 30);
+            XOUIBuilder.CreateInfoChip(prRT, _font, XOProceduralAssets.IconHint, "Highlight Block", XOUIColors.Amber100, XOUIColors.Amber700, 66f, 30);
 
             // Primary centered-icon CTA + refined soft Ghost dismiss
-            Button reviveBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconVideoAd, "Watch Ad · Revive & Block", new Vector2(816f, 94f), XOProceduralAssets.ColSun, XOProceduralAssets.ColInk, 32);
+            Button reviveBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconVideoAd, "Watch Ad · Revive & Block", new Vector2(936f, 106f), XOProceduralAssets.ColSun, XOProceduralAssets.ColInk, 40);
             _reviveActionBtnText = reviveBtn.GetComponentInChildren<Text>();
             XOUIBuilder.AttachButtonIconPulse(reviveBtn, 6f);
-            StretchBottomButton(reviveBtn.GetComponent<RectTransform>(), 112f, 94f);
+            StretchBottomButton(reviveBtn.GetComponent<RectTransform>(), 120f, 106f);
             reviveBtn.onClick.AddListener(() => _onConfirmReviveWithAd?.Invoke());
 
-            Button declineBtn = XOUIBuilder.CreateModernGhostButton(rt, _font, "No thanks", new Vector2(816f, 72f), 28);
-            StretchBottomButton(declineBtn.GetComponent<RectTransform>(), 26f, 72f);
+            Button declineBtn = XOUIBuilder.CreateModernGhostButton(rt, _font, "No thanks", new Vector2(936f, 82f), 34);
+            StretchBottomButton(declineBtn.GetComponent<RectTransform>(), 24f, 82f);
             declineBtn.onClick.AddListener(() =>
             {
                 ReviveModalRoot.SetActive(false);
@@ -152,7 +152,7 @@ namespace XOPlayable.UI
         {
             ResultModalRoot = XOUIBuilder.CreateModalBackdrop("ResultModal", canvasTransform, out RectTransform rt);
             ResultCardRT = rt;
-            rt.sizeDelta = new Vector2(880f, 770f);
+            rt.sizeDelta = new Vector2(1000f, 880f);
 
             _resultTitleText = XOUIBuilder.CreateHeroDialogHeader(
                 rt, _font, XOProceduralAssets.IconTrophy, "Victory!", XOUIColors.Emerald600,
@@ -164,8 +164,8 @@ namespace XOPlayable.UI
             _resultChipsRowRT.anchorMin = new Vector2(0f, 1f);
             _resultChipsRowRT.anchorMax = new Vector2(1f, 1f);
             _resultChipsRowRT.pivot = new Vector2(0.5f, 1f);
-            _resultChipsRowRT.offsetMin = new Vector2(32f, -228f);
-            _resultChipsRowRT.offsetMax = new Vector2(-32f, -166f);
+            _resultChipsRowRT.offsetMin = new Vector2(32f, -238f);
+            _resultChipsRowRT.offsetMax = new Vector2(-32f, -164f);
             HorizontalLayoutGroup chipHlg = chipsRow.AddComponent<HorizontalLayoutGroup>();
             chipHlg.childAlignment = TextAnchor.MiddleCenter;
             chipHlg.spacing = 14f;
@@ -175,17 +175,17 @@ namespace XOPlayable.UI
             chipHlg.childForceExpandHeight = false;
 
             // Crisp airy summary note directly on warm ivory (sits cleanly between chips and button stack)
-            _resultSubText = XOUIBuilder.CreateText(rt, _font, "", 29, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _resultSubText = XOUIBuilder.CreateText(rt, _font, "", 36, FontStyle.Bold, TextAnchor.MiddleCenter);
             _resultSubText.color = XOUIColors.Slate700;
-            _resultSubText.lineSpacing = 1.24f;
+            _resultSubText.lineSpacing = 1.22f;
             _resultSubText.resizeTextForBestFit = true;
-            _resultSubText.resizeTextMinSize = 21;
-            _resultSubText.resizeTextMaxSize = 29;
-            _resultSubText.rectTransform.offsetMin = new Vector2(40f, 400f);
-            _resultSubText.rectTransform.offsetMax = new Vector2(-40f, -242f);
+            _resultSubText.resizeTextMinSize = 24;
+            _resultSubText.resizeTextMaxSize = 36;
+            _resultSubText.rectTransform.offsetMin = new Vector2(36f, 420f);
+            _resultSubText.rectTransform.offsetMax = new Vector2(-36f, -248f);
 
             // Full-width centered-icon action stack (dynamically positioned bottom-up in ShowMatchResult)
-            _resultPlayAgainBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconNewGame, "Play Again", new Vector2(816f, 94f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 34);
+            _resultPlayAgainBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconNewGame, "Play Again", new Vector2(936f, 104f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 40);
             _resultPlayAgainBtnText = _resultPlayAgainBtn.GetComponentInChildren<Text>();
             XOUIBuilder.AttachButtonIconPulse(_resultPlayAgainBtn, 6f);
             _resultPlayAgainBtn.onClick.AddListener(() =>
@@ -196,15 +196,15 @@ namespace XOPlayable.UI
                 else _onPlayAgainOrNext?.Invoke();
             });
 
-            _doubleRewardAdBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconVideoAd, "Watch Ad · 2× Coins", new Vector2(816f, 80f), XOUIColors.Amber500, Color.white, 29);
+            _doubleRewardAdBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconVideoAd, "Watch Ad · 2× Coins", new Vector2(936f, 88f), XOUIColors.Amber500, Color.white, 34);
             _doubleRewardAdBtnText = _doubleRewardAdBtn.GetComponentInChildren<Text>();
             _doubleRewardAdBtn.onClick.AddListener(OnWatchAdDoubleReward);
 
-            _shieldAdBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconShield, "Watch Ad · Rank Shield (+1 Star)", new Vector2(816f, 80f), XOUIColors.Violet500, Color.white, 28);
+            _shieldAdBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconShield, "Watch Ad · Rank Shield (+1 Star)", new Vector2(936f, 88f), XOUIColors.Violet500, Color.white, 34);
             _shieldAdBtnText = _shieldAdBtn.GetComponentInChildren<Text>();
             _shieldAdBtn.onClick.AddListener(OnWatchAdShield);
 
-            _resultThirdActionBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconRelic, "Visit Relic Caravan", new Vector2(816f, 80f), XOProceduralAssets.ColSky, Color.white, 28);
+            _resultThirdActionBtn = XOUIBuilder.CreateModernIconButton(rt, _font, XOProceduralAssets.IconRelic, "Visit Relic Caravan", new Vector2(936f, 88f), XOProceduralAssets.ColSky, Color.white, 34);
             _resultThirdActionBtnText = _resultThirdActionBtn.GetComponentInChildren<Text>();
             _resultThirdActionBtn.onClick.AddListener(() =>
             {
@@ -214,7 +214,7 @@ namespace XOPlayable.UI
             });
             _resultThirdActionBtn.gameObject.SetActive(false);
 
-            _resultLobbyBtn = XOUIBuilder.CreateModernGhostButton(rt, _font, "Back to Lobby", new Vector2(816f, 72f), 28);
+            _resultLobbyBtn = XOUIBuilder.CreateModernGhostButton(rt, _font, "Back to Lobby", new Vector2(936f, 80f), 34);
             _resultLobbyBtn.onClick.AddListener(() =>
             {
                 _playSfx?.Invoke("click");
@@ -251,7 +251,7 @@ namespace XOPlayable.UI
         private Text AddResultChip(Sprite icon, string label, Color bgColor, Color textColor)
         {
             if (_resultChipsRowRT == null) return null;
-            GameObject chip = XOUIBuilder.CreateInfoChip(_resultChipsRowRT, _font, icon, label, bgColor, textColor, 60f, 26);
+            GameObject chip = XOUIBuilder.CreateInfoChip(_resultChipsRowRT, _font, icon, label, bgColor, textColor, 68f, 32);
             return chip.GetComponentInChildren<Text>();
         }
 
@@ -262,46 +262,45 @@ namespace XOPlayable.UI
 
             if (_resultLobbyBtn != null && _resultLobbyBtn.gameObject.activeSelf)
             {
-                StretchBottomButton(_resultLobbyBtn.GetComponent<RectTransform>(), y, 72f);
-                y += 72f + gap;
+                StretchBottomButton(_resultLobbyBtn.GetComponent<RectTransform>(), y, 80f);
+                y += 80f + gap;
             }
             if (_resultThirdActionBtn != null && _resultThirdActionBtn.gameObject.activeSelf)
             {
-                StretchBottomButton(_resultThirdActionBtn.GetComponent<RectTransform>(), y, 80f);
-                y += 80f + gap;
+                StretchBottomButton(_resultThirdActionBtn.GetComponent<RectTransform>(), y, 88f);
+                y += 88f + gap;
             }
             if (_shieldAdBtn != null && _shieldAdBtn.gameObject.activeSelf)
             {
-                StretchBottomButton(_shieldAdBtn.GetComponent<RectTransform>(), y, 80f);
-                y += 80f + gap;
+                StretchBottomButton(_shieldAdBtn.GetComponent<RectTransform>(), y, 88f);
+                y += 88f + gap;
             }
             if (_doubleRewardAdBtn != null && _doubleRewardAdBtn.gameObject.activeSelf)
             {
-                StretchBottomButton(_doubleRewardAdBtn.GetComponent<RectTransform>(), y, 80f);
-                y += 80f + gap;
+                StretchBottomButton(_doubleRewardAdBtn.GetComponent<RectTransform>(), y, 88f);
+                y += 88f + gap;
             }
             if (_resultPlayAgainBtn != null && _resultPlayAgainBtn.gameObject.activeSelf)
             {
-                StretchBottomButton(_resultPlayAgainBtn.GetComponent<RectTransform>(), y, 94f);
-                y += 94f + 16f;
+                StretchBottomButton(_resultPlayAgainBtn.GetComponent<RectTransform>(), y, 104f);
+                y += 104f + 16f;
             }
 
             if (_resultSubText != null)
             {
-                _resultSubText.rectTransform.offsetMin = new Vector2(40f, y);
-                _resultSubText.rectTransform.offsetMax = new Vector2(-40f, -242f);
+                _resultSubText.rectTransform.offsetMin = new Vector2(36f, y);
+                _resultSubText.rectTransform.offsetMax = new Vector2(-36f, -248f);
             }
 
-            // Snug airy body band (~145px on mobile, ~125px on PC) so every 2-, 3-, or 4-button outcome stays razor balanced!
-            float portraitH = Mathf.Clamp(y + 145f + 242f, 590f, 790f);
-            float landscapeH = Mathf.Clamp(y + 125f + 232f, 560f, 750f);
+            float portraitH = Mathf.Clamp(y + 150f + 248f, 660f, 920f);
+            float landscapeH = Mathf.Clamp(y + 125f + 240f, 620f, 840f);
             if (_onResizeModalCard != null)
             {
-                _onResizeModalCard.Invoke(ResultCardRT, new Vector2(700f, landscapeH), new Vector2(880f, portraitH));
+                _onResizeModalCard.Invoke(ResultCardRT, new Vector2(740f, landscapeH), new Vector2(1000f, portraitH));
             }
             else if (ResultCardRT != null)
             {
-                ResultCardRT.sizeDelta = new Vector2(880f, portraitH);
+                ResultCardRT.sizeDelta = new Vector2(1000f, portraitH);
             }
         }
 

@@ -1,0 +1,23 @@
+{
+    "name": "XOPlayable.Mobile",
+    "rootNamespace": "XOPlayable.Mobile",
+    "references": [
+        "XOPlayable.Core",
+        "XOPlayable.Ads",
+        "XOPlayable.UI",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Android",
+        "iOS",
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeBlocks": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

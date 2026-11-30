@@ -463,7 +463,11 @@ namespace XOPlayable.UI
             tagBg.sprite = XOProceduralAssets.PillSprite;
             tagBg.type = Image.Type.Sliced;
             tagBg.color = XOUIColors.Emerald800;
-            tagBg.raycastTarget = false;
+            tagBg.raycastTarget = true;
+            Button tagBtn = tagPill.AddComponent<Button>();
+            tagBtn.targetGraphic = tagBg;
+            tagPill.AddComponent<XOButtonFeedback>();
+            tagBtn.onClick.AddListener(() => _onOpenSettings?.Invoke());
             _playModeTagText = XOUIBuilder.CreateText(tagRT, _font, "10×10", 29, FontStyle.Bold, TextAnchor.MiddleCenter);
             _playModeTagText.resizeTextForBestFit = true;
             _playModeTagText.resizeTextMinSize = 20;

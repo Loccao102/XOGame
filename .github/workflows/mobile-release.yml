@@ -1,0 +1,110 @@
+name: Unified Mobile & WebGL Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Build target to run'
+        required: true
+        default: 'android-aab'
+        type: choice
+        options:
+          - android-aab
+          - ios-testflight
+          - webgl
+          - all
+      build_number:
+        description: 'Monotonic integer build number'
+        required: false
+        default: '1'
+        type: string
+
+jobs:
+  android-aab:
+    if: ${{ inputs.target == 'android-aab' || inputs.target == 'all' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-library-android-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json') }}
+          restore-keys: unity-library-android-
+
+      - name: Restore optional release keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "XO_ANDROID_KEYSTORE_PATH=$PWD/release.keystore" >> $GITHUB_ENV
+
+      - name: Build Android AAB via Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          XO_BUILD_NUMBER: ${{ inputs.build_number }}
+          XO_ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          XO_ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          XO_ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        with:
+          unityVersion: 6000.3.28f1
+          targetPlatform: Android
+          buildMethod: XOPlayable.EditorTools.XOMobileBuildEditor.BuildAndroidAabCI
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GomokuTower-Android-AAB
+          path: Builds/Android/*.aab
+
+  ios-xcode-testflight:
+    if: ${{ inputs.target == 'ios-testflight' || inputs.target == 'all' }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Export iOS Xcode Project via Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          XO_BUILD_NUMBER: ${{ inputs.build_number }}
+        with:
+          unityVersion: 6000.3.28f1
+          targetPlatform: iOS
+          buildMethod: XOPlayable.EditorTools.XOMobileBuildEditor.ExportIosXcodeCI
+
+      - name: Upload Xcode Project Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GomokuTower-iOS-Xcode
+          path: Builds/iOS_Xcode
+
+      # When Apple Developer secrets (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_CONTENT, MATCH_PASSWORD)
+      # are configured in GitHub Secrets, add Fastlane build_app + upload_to_testflight here.
+
+  webgl-playable:
+    if: ${{ inputs.target == 'webgl' || inputs.target == 'all' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.3.28f1
+          targetPlatform: WebGL
+          buildMethod: XOPlayable.EditorTools.XOSceneSetupEditor.BuildWebGLPlayableCI
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GomokuTower-WebGL-Playable
+          path: Builds/WebGL_Playable

@@ -120,8 +120,11 @@ namespace XOPlayable.UI
 
             _effects.ClearTransientEffects();
             _battle.ClosePowersDrawer();
+            _battle.HideAimLoupe();
+            _battle.SetResetConfirmArmed(false);
             _battle.RebuildBoardCellsIfNeeded(_engine.BoardSize);
             _battle.RefreshAllCells(animateLastMove: false);
+            _battle.RefreshPendingConfirmUI(cfg.Mode);
             _refreshAllHeaderAndLobby();
             _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
             _battle.RefreshBottomActionBadges();
@@ -198,6 +201,18 @@ namespace XOPlayable.UI
             }
         }
 
+        /// <summary>Returns true when cell taps should stage a preview first before committing.</summary>
+        public bool ShouldUseConfirmMode(XOMatchConfig cfg)
+        {
+            if (_store == null) return false;
+            return _store.MoveInputMode switch
+            {
+                MoveInputMode.OneTap        => false,
+                MoveInputMode.AlwaysConfirm => true,
+                _                           => _engine.BoardSize >= 15 && (Application.isMobilePlatform || Input.touchSupported || !_battle.IsLandscapeLayout)
+            };
+        }
+
         /// <summary>Advances turn countdown during live play and auto-moves/passes on expiration.</summary>
         public void TickTurnTimer(float deltaTime)
         {
@@ -212,8 +227,15 @@ namespace XOPlayable.UI
             CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
             if (cfg.IsVsAI && _engine.CurrentTurn == humanPiece && !_store.IsAIThinking)
             {
-                XOCellPos autoPos = _engine.FindFirstOpenCellTopLeft();
-                if (autoPos.IsValid) OnBoardCellClicked(autoPos.x, autoPos.y);
+                if (_store.PendingConfirmCell.IsValid && _engine.CanPlace(_store.PendingConfirmCell.x, _store.PendingConfirmCell.y))
+                {
+                    CommitHumanMove(_store.PendingConfirmCell.x, _store.PendingConfirmCell.y, cfg);
+                }
+                else
+                {
+                    XOCellPos autoPos = _engine.FindFirstOpenCellTopLeft();
+                    if (autoPos.IsValid) CommitHumanMove(autoPos.x, autoPos.y, cfg);
+                }
             }
             else
             {
@@ -225,6 +247,7 @@ namespace XOPlayable.UI
         /// <summary>Processes cell taps for either active skill targeting or standard piece placement.</summary>
         public void OnBoardCellClicked(int row, int col)
         {
+            if (Time.unscaledTime - _battle.LastBoardDragEndTime < 0.08f) return;
             XOMatchConfig cfg = _getConfig();
             if (_store.IsAIThinking || _engine.State != MatchState.Playing) return;
             _battle.ClosePowersDrawer();
@@ -259,9 +282,101 @@ namespace XOPlayable.UI
 
             if (!_engine.CanPlace(row, col)) return;
             CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
-            CellPiece aiPiece = _store.GetAIPiece(cfg.Mode);
             if (cfg.IsVsAI && _engine.CurrentTurn != humanPiece) return;
 
+            if (ShouldUseConfirmMode(cfg))
+            {
+                if (_store.PendingConfirmCell.IsValid && _store.PendingConfirmCell.x == row && _store.PendingConfirmCell.y == col)
+                {
+                    CommitHumanMove(row, col, cfg);
+                }
+                else
+                {
+                    _store.PendingConfirmCell = new XOCellPos(row, col);
+                    _audio.PlaySfx("click");
+                    if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(8);
+                    _battle.RefreshAllCells(animateLastMove: false);
+                    _battle.RefreshPendingConfirmUI(cfg.Mode);
+                    string pieceSym = _engine.CurrentTurn == CellPiece.X ? "X" : "O";
+                    _battle.StatusBannerText.text = $"Tap Place {pieceSym} or tap square again to confirm";
+                }
+                return;
+            }
+
+            CommitHumanMove(row, col, cfg);
+        }
+
+        /// <summary>Updates target cell preview and floating magnifier loupe while dragging across the board.</summary>
+        public void OnBoardDragAim(int row, int col, Vector2 screenPos)
+        {
+            XOMatchConfig cfg = _getConfig();
+            if (_store.IsAIThinking || _engine.State != MatchState.Playing || _store.SkillTargeting != ActiveSkillTargeting.None) return;
+            if (!ShouldUseConfirmMode(cfg)) return;
+
+            if (_engine.VariantRule == XOVariantRule.GravityDrop)
+            {
+                int landingRow = _engine.GetGravityLandingRow(col);
+                if (landingRow < 0) return;
+                row = landingRow;
+            }
+
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            if (cfg.IsVsAI && _engine.CurrentTurn != humanPiece) return;
+            if (!_engine.CanPlace(row, col)) return;
+
+            if (!_store.PendingConfirmCell.IsValid || _store.PendingConfirmCell.x != row || _store.PendingConfirmCell.y != col)
+            {
+                _store.PendingConfirmCell = new XOCellPos(row, col);
+                if (cfg.HapticsEnabled) XOPlayableAdsBridge.Instance?.TriggerHaptic(5);
+                _battle.RefreshAllCells(animateLastMove: false);
+                _battle.RefreshPendingConfirmUI(cfg.Mode);
+                string pieceSym = _engine.CurrentTurn == CellPiece.X ? "X" : "O";
+                _battle.StatusBannerText.text = $"Tap Place {pieceSym} or tap square again to confirm";
+            }
+
+            _battle.ShowAimLoupe(row, col, screenPos, _engine.CurrentTurn);
+        }
+
+        /// <summary>Hides the floating magnifier loupe when drag ends while keeping the preview locked.</summary>
+        public void OnBoardDragEnd()
+        {
+            _battle.HideAimLoupe();
+        }
+
+        /// <summary>Commits the currently staged preview move when the bottom Confirm CTA is tapped.</summary>
+        public void ConfirmPendingMove()
+        {
+            XOMatchConfig cfg = _getConfig();
+            if (_store.IsAIThinking || _engine.State != MatchState.Playing || !_store.PendingConfirmCell.IsValid) return;
+
+            XOCellPos pos = _store.PendingConfirmCell;
+            CellPiece humanPiece = _store.GetHumanPiece(cfg.Mode);
+            if (cfg.IsVsAI && _engine.CurrentTurn != humanPiece) return;
+            if (!_engine.CanPlace(pos.x, pos.y))
+            {
+                CancelPendingMove(false);
+                return;
+            }
+
+            CommitHumanMove(pos.x, pos.y, cfg);
+        }
+
+        /// <summary>Cancels the staged preview move and restores the primary bottom action dock.</summary>
+        public void CancelPendingMove(bool playSound = true)
+        {
+            if (!_store.PendingConfirmCell.IsValid) return;
+            XOMatchConfig cfg = _getConfig();
+            _store.PendingConfirmCell = XOCellPos.Invalid;
+            _battle.HideAimLoupe();
+            if (playSound) _audio.PlaySfx("click");
+            _battle.RefreshAllCells(animateLastMove: false);
+            _battle.RefreshPendingConfirmUI(cfg.Mode);
+            _battle.RefreshTurnAndScore(cfg.Mode, cfg.TurnTimeLimit);
+        }
+
+        private void CommitHumanMove(int row, int col, XOMatchConfig cfg)
+        {
+            CellPiece aiPiece = _store.GetAIPiece(cfg.Mode);
             ExecuteMove(row, col);
 
             if (cfg.Mode == GameMode.PuzzleStage && _engine.State == MatchState.Playing)
@@ -309,6 +424,9 @@ namespace XOPlayable.UI
             XOMatchConfig cfg = _getConfig();
             CellPiece mover = _engine.CurrentTurn;
             CellPiece opp = (mover == CellPiece.X) ? CellPiece.O : CellPiece.X;
+            _store.PendingConfirmCell = XOCellPos.Invalid;
+            _battle.HideAimLoupe();
+            _battle.RefreshPendingConfirmUI(cfg.Mode);
             _store.ActiveHintCell = XOCellPos.Invalid;
             _store.TurnTimerRemaining = cfg.TurnTimeLimit;
 

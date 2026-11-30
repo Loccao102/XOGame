@@ -69,6 +69,11 @@ namespace XOPlayable.UI
         private XOMatchOutcomeService _outcomes;
         private XOMatchSessionController _matchSession;
         private XOPlayableAdsBridge _adsBridge;
+        private GameObject[] _modalRoots;
+        private float _lastBackPressTime = -10f;
+        private float _lastResetTapTime = -10f;
+        private bool _resetConfirmArmed;
+        private float _lastBattleExitTapTime = -10f;
         private bool _returnToResultAfterCaravan;
 
         // Preserves Normal/Basic mode settings whenever the player enters Tower so Home ALWAYS keeps its green Play button.
@@ -157,6 +162,7 @@ namespace XOPlayable.UI
 
             ApplyThemeToAllUI();
             SetScreenState(ScreenState.Lobby);
+            XOLoadingSplashOverlay.ShowIfNeeded(_canvasTransform, _uiFont);
         }
 
         private void Start()
@@ -189,11 +195,88 @@ namespace XOPlayable.UI
             {
                 _audio?.EnsureBgmPlaying();
             }
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                HandleAndroidBackButton();
+            }
             _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize);
             bool isAdShowing = XOPlayableAdsBridge.Instance != null && XOPlayableAdsBridge.Instance.IsShowingAd;
             if (CurrentScreen == ScreenState.Battle && !_modalState.IsAnyOpen && !isAdShowing)
             {
                 _matchSession?.TickTurnTimer(Time.deltaTime);
+            }
+            if (_resetConfirmArmed && Time.unscaledTime - _lastResetTapTime > 2.5f)
+            {
+                _resetConfirmArmed = false;
+                _battle?.SetResetConfirmArmed(false);
+                if (CurrentScreen == ScreenState.Battle && _engine.State == MatchState.Playing)
+                {
+                    _battle?.RefreshTurnAndScore(currentGameMode, turnTimeLimit);
+                }
+            }
+        }
+
+        private void HandleAndroidBackButton()
+        {
+            if (XOPlayableAdsBridge.Instance != null && XOPlayableAdsBridge.Instance.IsShowingAd) return;
+
+            if (_modalRoots != null)
+            {
+                GameObject topActiveModal = null;
+                int topSiblingIndex = -1;
+                for (int i = 0; i < _modalRoots.Length; i++)
+                {
+                    GameObject modal = _modalRoots[i];
+                    if (modal == null || !modal.activeInHierarchy) continue;
+                    int idx = modal.transform.GetSiblingIndex();
+                    if (idx >= topSiblingIndex)
+                    {
+                        topSiblingIndex = idx;
+                        topActiveModal = modal;
+                    }
+                }
+                if (topActiveModal != null)
+                {
+                    PlaySfx("click");
+                    topActiveModal.SetActive(false);
+                    return;
+                }
+            }
+
+            if (CurrentScreen == ScreenState.Battle)
+            {
+                Transform drawer = _battle != null && _battle.RootRT != null ? _battle.RootRT.Find("BattleFrame/PowersDrawer") : null;
+                if (drawer != null && drawer.gameObject.activeSelf)
+                {
+                    PlaySfx("click");
+                    _battle.ClosePowersDrawer();
+                    return;
+                }
+                if (_store != null && _store.SkillTargeting != ActiveSkillTargeting.None)
+                {
+                    PlaySfx("click");
+                    _store.SkillTargeting = ActiveSkillTargeting.None;
+                    _battle?.RefreshAllCells(animateLastMove: false);
+                    _battle?.RefreshTurnAndScore(currentGameMode, turnTimeLimit);
+                    return;
+                }
+                if (_store != null && _store.PendingConfirmCell.IsValid)
+                {
+                    _matchSession?.CancelPendingMove(true);
+                    return;
+                }
+                RequestReturnToLobbyFromUser();
+                return;
+            }
+
+            if (Time.unscaledTime - _lastBackPressTime <= 2.0f)
+            {
+                Application.Quit();
+            }
+            else
+            {
+                _lastBackPressTime = Time.unscaledTime;
+                _effects?.SpawnTacticalCalloutBanner("Tap Back again to exit", "Gomoku Tower", XOUIColors.Slate700);
             }
         }
 
@@ -295,7 +378,7 @@ namespace XOPlayable.UI
             RectTransform headerRT = _lobby.BuildSharedHeader(
                 canvasTransform,
                 showStoreInstallButton,
-                ReturnToLobby,
+                RequestReturnToLobbyFromUser,
                 onOpenGuide: () => _guideModal?.Open((currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2) ? 1 : 0));
             _lobby.Build(canvasTransform);
 
@@ -304,7 +387,7 @@ namespace XOPlayable.UI
                 _store,
                 _engine,
                 onCellClicked: (r, c) => _matchSession.OnBoardCellClicked(r, c),
-                onHomeClicked: ReturnToLobby,
+                onHomeClicked: RequestReturnToLobbyFromUser,
                 onModeQuickClicked: () =>
                 {
                     if (currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2) OpenRelicLibraryModal();
@@ -315,10 +398,15 @@ namespace XOPlayable.UI
                 onBombClicked: () => _skills.OnBombClicked(),
                 onFreezeClicked: () => _skills.OnFreezeClicked(),
                 onSwapClicked: () => _skills.OnSwapClicked(),
-                onResetClicked: () => { PlaySfx("click"); StartNewMatch(currentBoardSize); },
+                onResetClicked: HandleResetButtonClicked,
                 onSettingsClicked: OpenSettingsModal);
 
             _battle.Build(canvasTransform);
+            _battle.SetMobileConfirmHandlers(
+                () => _matchSession.ConfirmPendingMove(),
+                () => _matchSession.CancelPendingMove(true),
+                (r, c, pos) => _matchSession.OnBoardDragAim(r, c, pos),
+                () => _matchSession.OnBoardDragEnd());
             _battle.SetRelicClickHandler((relic, isDisabled) =>
             {
                 string status;
@@ -388,6 +476,12 @@ namespace XOPlayable.UI
                 {
                     StartNewMatch(currentBoardSize);
                 }
+                else if (CurrentScreen == ScreenState.Battle && _store != null && _store.PendingConfirmCell.IsValid)
+                {
+                    var checkCfg = new XOMatchConfig(currentGameMode, currentVariant, currentBoardSize, winLength, currentDifficulty, turnTimeLimit, enableHaptics && _store.HapticsEnabled);
+                    if (!_matchSession.ShouldUseConfirmMode(checkCfg))
+                        _matchSession.CancelPendingMove(false);
+                }
             });
             _settingsModal.Build(canvasTransform);
 
@@ -445,7 +539,7 @@ namespace XOPlayable.UI
                 _store,
                 PlaySfx,
                 () => { RefreshHeaderAndProgressionUI(); RefreshBottomActionBadges(); },
-                () => enableHaptics);
+                () => enableHaptics && (_store == null || _store.HapticsEnabled));
             _luckyWheelModal.Build(canvasTransform);
 
             _guideModal = new XOGuideModal(_uiFont, PlaySfx);
@@ -476,7 +570,14 @@ namespace XOPlayable.UI
             _resultModals.Build(canvasTransform);
             _relicInfoPopup.RootObj.transform.SetAsLastSibling();
 
-            Func<XOMatchConfig> configReader = () => new XOMatchConfig(currentGameMode, currentVariant, currentBoardSize, winLength, currentDifficulty, turnTimeLimit, enableHaptics);
+            Func<XOMatchConfig> configReader = () => new XOMatchConfig(
+                currentGameMode,
+                currentVariant,
+                currentBoardSize,
+                winLength,
+                currentDifficulty,
+                turnTimeLimit,
+                enableHaptics && (_store == null || _store.HapticsEnabled));
 
             _outcomes = new XOMatchOutcomeService(
                 this,
@@ -514,7 +615,7 @@ namespace XOPlayable.UI
                 RefreshHeaderAndProgressionUI,
                 () => _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize, force: true));
 
-            GameObject[] modalRoots =
+            _modalRoots = new[]
             {
                 _modeModal.RootObj,
                 _settingsModal.RootObj,
@@ -529,7 +630,7 @@ namespace XOPlayable.UI
                 _resultModals.ReviveModalRoot,
                 _resultModals.ResultModalRoot
             };
-            foreach (GameObject modalRoot in modalRoots)
+            foreach (GameObject modalRoot in _modalRoots)
             {
                 modalRoot?.GetComponent<XOModalTracker>()?.Bind(_modalState);
             }
@@ -549,7 +650,7 @@ namespace XOPlayable.UI
             // and Mobile Portrait (full-height sheets + centered floating dialog cards).
             _layout.RegisterModalCards(
                 (_modeModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1780f)),
-                (_settingsModal.CardRT, new Vector2(820f, 740f), new Vector2(1000f, 920f)),
+                (_settingsModal.CardRT, new Vector2(880f, 920f), new Vector2(1000f, 1080f)),
                 (_relicLibraryModal.CardRT, new Vector2(1120f, 940f), new Vector2(1000f, 1780f)),
                 (_towerModal.CardRT, new Vector2(1060f, 1240f), new Vector2(1000f, 1480f)),
                 (_caravanModal.CardRT, new Vector2(1120f, 960f), new Vector2(1000f, 1760f)),
@@ -580,11 +681,62 @@ namespace XOPlayable.UI
         {
             PlaySfx("click");
             _returnToResultAfterCaravan = false;
+            ClearMatchConfirmationGuards();
             _matchSession?.StopActiveRoutines();
             _effects?.ClearTransientEffects();
             _effects?.HideBotChatBubble();
             RestoreNormalModeIfTower();
             SetScreenState(ScreenState.Lobby);
+        }
+
+        private bool IsMidMatchGuardNeeded()
+            => CurrentScreen == ScreenState.Battle && _engine.State == MatchState.Playing && _engine.MoveHistory.Count >= 2;
+
+        private void ClearMatchConfirmationGuards()
+        {
+            _resetConfirmArmed = false;
+            _lastResetTapTime = -10f;
+            _lastBattleExitTapTime = -10f;
+            _battle?.SetResetConfirmArmed(false);
+            _battle?.HideAimLoupe();
+            if (_store != null) _store.PendingConfirmCell = XOCellPos.Invalid;
+            _battle?.RefreshPendingConfirmUI(currentGameMode);
+        }
+
+        private void HandleResetButtonClicked()
+        {
+            _matchSession?.CancelPendingMove(false);
+            if (IsMidMatchGuardNeeded() && !(_resetConfirmArmed && Time.unscaledTime - _lastResetTapTime <= 2.5f))
+            {
+                PlaySfx("click");
+                if (enableHaptics && (_store == null || _store.HapticsEnabled)) XOPlayableAdsBridge.Instance?.TriggerHaptic(12);
+                _resetConfirmArmed = true;
+                _lastResetTapTime = Time.unscaledTime;
+                _battle?.SetResetConfirmArmed(true);
+                if (_battle != null && _battle.StatusBannerText != null)
+                    _battle.StatusBannerText.text = "Tap Reset again to restart this match";
+                return;
+            }
+            _resetConfirmArmed = false;
+            _battle?.SetResetConfirmArmed(false);
+            PlaySfx("click");
+            StartNewMatch(currentBoardSize);
+        }
+
+        private void RequestReturnToLobbyFromUser()
+        {
+            if (IsMidMatchGuardNeeded() && Time.unscaledTime - _lastBattleExitTapTime > 2.5f)
+            {
+                PlaySfx("click");
+                if (enableHaptics && (_store == null || _store.HapticsEnabled)) XOPlayableAdsBridge.Instance?.TriggerHaptic(12);
+                _lastBattleExitTapTime = Time.unscaledTime;
+                _effects?.SpawnTacticalCalloutBanner("Tap Home again to leave", "Current match progress will be lost", XOUIColors.Amber600);
+                if (_battle != null && _battle.StatusBannerText != null)
+                    _battle.StatusBannerText.text = "Tap Home/Back again to return to Lobby";
+                return;
+            }
+            _lastBattleExitTapTime = -10f;
+            ReturnToLobby();
         }
 
         private void SaveCurrentNormalMode()
@@ -677,7 +829,11 @@ namespace XOPlayable.UI
             StartTowerMatch(cur + 1);
         }
 
-        public void StartNewMatch(int boardSize) => _matchSession?.StartNewMatch(boardSize);
+        public void StartNewMatch(int boardSize)
+        {
+            ClearMatchConfirmationGuards();
+            _matchSession?.StartNewMatch(boardSize);
+        }
         public void PlaySfx(string key) => _audio?.PlaySfx(key);
 
         public void RefreshHeaderAndProgressionUI()

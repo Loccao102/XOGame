@@ -250,15 +250,25 @@ namespace XOPlayable.Ads
             bottom = Mathf.Max(bottom, XOPlayable_GetSafeAreaInsetNorm(3));
 #endif
 
+            float bannerBottom = XOMobileServices.BannerAndInterstitial != null
+                ? XOMobileServices.BannerAndInterstitial.GetBannerBottomInsetNormalized()
+                : 0f;
+            bottom += Mathf.Clamp(bannerBottom, 0f, 0.12f);
+
             return new Vector4(
                 Mathf.Clamp(left, 0f, 0.15f),
                 Mathf.Clamp(right, 0f, 0.15f),
                 Mathf.Clamp(top, 0f, 0.15f),
-                Mathf.Clamp(bottom, 0f, 0.15f));
+                Mathf.Clamp(bottom, 0f, 0.22f));
         }
 
         public void TriggerHaptic(int durationMs = 20)
         {
+            if (XOMobileServices.Haptics != null)
+            {
+                XOMobileServices.Haptics.TriggerImpact(durationMs);
+                return;
+            }
 #if UNITY_WEBGL && !UNITY_EDITOR
             XOPlayable_TriggerHaptic(durationMs);
 #elif (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR

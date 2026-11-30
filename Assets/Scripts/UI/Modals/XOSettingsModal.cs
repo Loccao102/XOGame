@@ -1,18 +1,21 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using XOPlayable.Ads;
 using XOPlayable.Core;
 using XOPlayable.Visuals;
 
 namespace XOPlayable.UI
 {
     /// <summary>
-    /// Streamlined Basic Mode Settings modal with strictly 5 crisp controls:
+    /// Streamlined Match Settings modal with 7 crisp controls:
     /// 1. Board Size (10x10 / 15x15)
     /// 2. Mode (Vs AI / 2 Players)
     /// 3. AI Difficulty (Easy / Normal / Hard)
     /// 4. First Move (You / AI - whoever moves first always plays X)
     /// 5. Sound (On / Off - live toggle)
+    /// 6. Vibration (On / Off - live toggle)
+    /// 7. Tap Mode (Auto / Confirm / 1-Tap - live toggle)
     /// </summary>
     public sealed class XOSettingsModal
     {
@@ -51,6 +54,11 @@ namespace XOPlayable.UI
         private Text _firstOppText;
         private Button _soundOnBtn;
         private Button _soundOffBtn;
+        private Button _hapticsOnBtn;
+        private Button _hapticsOffBtn;
+        private Button _tapAutoBtn;
+        private Button _tapConfirmBtn;
+        private Button _tapInstantBtn;
         private GameObject _diffRowObj;
         private Text _applyBtnText;
 
@@ -72,9 +80,9 @@ namespace XOPlayable.UI
         {
             RootObj = XOUIBuilder.CreateModalBackdrop("SettingsModal", canvasTransform, out RectTransform rt, CloseWithoutRestart);
             CardRT = rt;
-            rt.sizeDelta = new Vector2(1000f, 920f);
+            rt.sizeDelta = new Vector2(1000f, 1080f);
 
-            XOUIBuilder.CreateModalHeader(rt, _font, XOProceduralAssets.IconSwap, "Match Settings", 42, CloseWithoutRestart, XOUIColors.Sky600);
+            XOUIBuilder.CreateModalHeader(rt, _font, XOProceduralAssets.IconSettings, "Match Settings", 42, CloseWithoutRestart, XOUIColors.Sky600);
 
             GameObject body = XOUIBuilder.CreateUIObject("SettingsBody", rt);
             RectTransform bodyRT = body.GetComponent<RectTransform>();
@@ -84,7 +92,7 @@ namespace XOPlayable.UI
             bodyRT.offsetMax = new Vector2(-28f, -124f);
 
             VerticalLayoutGroup vlg = body.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 16f;
+            vlg.spacing = 12f;
             vlg.padding = new RectOffset(4, 4, 4, 4);
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
@@ -128,6 +136,45 @@ namespace XOPlayable.UI
                 () =>
                 {
                     if (_audio != null && !_audio.IsMuted) _audio.ToggleMute();
+                    RefreshSelectionVisuals();
+                });
+
+            // Row 6: Vibration (On / Off - live toggle)
+            BuildTwoOptionRow(bodyRT, "Vibration", "On", "Off",
+                out _hapticsOnBtn, out _hapticsOffBtn, out _, out _,
+                () =>
+                {
+                    if (_store != null) _store.HapticsEnabled = true;
+                    _playSfx?.Invoke("click");
+                    XOPlayableAdsBridge.Instance?.TriggerHaptic(18);
+                    RefreshSelectionVisuals();
+                },
+                () =>
+                {
+                    if (_store != null) _store.HapticsEnabled = false;
+                    _playSfx?.Invoke("click");
+                    RefreshSelectionVisuals();
+                });
+
+            // Row 7: Tap Mode (Auto / Confirm / 1-Tap - live toggle)
+            BuildThreeOptionRow(bodyRT, "Tap Mode", "Auto", "Confirm", "1-Tap",
+                out _tapAutoBtn, out _tapConfirmBtn, out _tapInstantBtn,
+                () =>
+                {
+                    if (_store != null) _store.MoveInputMode = MoveInputMode.Auto15x15;
+                    _playSfx?.Invoke("click");
+                    RefreshSelectionVisuals();
+                },
+                () =>
+                {
+                    if (_store != null) _store.MoveInputMode = MoveInputMode.AlwaysConfirm;
+                    _playSfx?.Invoke("click");
+                    RefreshSelectionVisuals();
+                },
+                () =>
+                {
+                    if (_store != null) _store.MoveInputMode = MoveInputMode.OneTap;
+                    _playSfx?.Invoke("click");
                     RefreshSelectionVisuals();
                 });
 
@@ -215,6 +262,15 @@ namespace XOPlayable.UI
 
             StyleToggle(_soundOnBtn, soundOn);
             StyleToggle(_soundOffBtn, !soundOn);
+
+            bool hapticsOn = _store == null || _store.HapticsEnabled;
+            StyleToggle(_hapticsOnBtn, hapticsOn);
+            StyleToggle(_hapticsOffBtn, !hapticsOn);
+
+            MoveInputMode tapMode = _store != null ? _store.MoveInputMode : MoveInputMode.Auto15x15;
+            StyleToggle(_tapAutoBtn, tapMode == MoveInputMode.Auto15x15);
+            StyleToggle(_tapConfirmBtn, tapMode == MoveInputMode.AlwaysConfirm);
+            StyleToggle(_tapInstantBtn, tapMode == MoveInputMode.OneTap);
         }
 
         private static void StyleToggle(Button btn, bool active)
@@ -236,22 +292,22 @@ namespace XOPlayable.UI
             bg.raycastTarget = false;
 
             RectTransform rowRT = row.GetComponent<RectTransform>();
-            Text lbl = XOUIBuilder.CreateText(rowRT, _font, label, 36, FontStyle.Bold, TextAnchor.MiddleLeft);
+            Text lbl = XOUIBuilder.CreateText(rowRT, _font, label, 34, FontStyle.Bold, TextAnchor.MiddleLeft);
             lbl.color = XOProceduralAssets.ColInk;
             lbl.resizeTextForBestFit = true;
-            lbl.resizeTextMinSize = 26;
-            lbl.resizeTextMaxSize = 36;
+            lbl.resizeTextMinSize = 22;
+            lbl.resizeTextMaxSize = 34;
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-            lbl.rectTransform.anchorMax = new Vector2(0.38f, 1f);
+            lbl.rectTransform.anchorMax = new Vector2(0.35f, 1f);
             lbl.rectTransform.offsetMin = new Vector2(22f, 6f);
             lbl.rectTransform.offsetMax = new Vector2(-8f, -6f);
 
             GameObject right = XOUIBuilder.CreateUIObject("Options", rowRT);
             rightRT = right.GetComponent<RectTransform>();
-            rightRT.anchorMin = new Vector2(0.38f, 0f);
+            rightRT.anchorMin = new Vector2(0.35f, 0f);
             rightRT.anchorMax = new Vector2(1f, 1f);
-            rightRT.offsetMin = new Vector2(6f, 12f);
-            rightRT.offsetMax = new Vector2(-16f, -12f);
+            rightRT.offsetMin = new Vector2(6f, 8f);
+            rightRT.offsetMax = new Vector2(-14f, -8f);
 
             HorizontalLayoutGroup hlg = right.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 12f;
@@ -301,13 +357,13 @@ namespace XOPlayable.UI
 
         private Button CreateOptionButton(RectTransform parent, string label, out Text txt, Action onClick)
         {
-            Button btn = XOUIBuilder.Create3DButton(parent, _font, label, new Vector2(160f, 84f), UnselectedToggleColor, XOUIColors.Slate700, 35);
+            Button btn = XOUIBuilder.Create3DButton(parent, _font, label, new Vector2(160f, 84f), UnselectedToggleColor, XOUIColors.Slate700, 32);
             txt = btn.GetComponentInChildren<Text>();
             if (txt != null)
             {
                 txt.resizeTextForBestFit = true;
-                txt.resizeTextMinSize = 24;
-                txt.resizeTextMaxSize = 35;
+                txt.resizeTextMinSize = 20;
+                txt.resizeTextMaxSize = 32;
             }
             btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;

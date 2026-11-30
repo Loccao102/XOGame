@@ -140,6 +140,7 @@ namespace XOPlayable.UI
             if (_store.IsAIThinking) return;
             GameMode mode = _getConfig().Mode;
             if (mode == GameMode.PuzzleStage && _store.PuzzleMovesLeft <= 0) return;
+            ClearPendingMovePreview();
             _store.SkillTargeting = ActiveSkillTargeting.None;
             _battle.RefreshSkillTargetingVisuals();
 
@@ -178,6 +179,7 @@ namespace XOPlayable.UI
         public void OnHintClicked()
         {
             if (_store.IsAIThinking || _engine.State != MatchState.Playing) return;
+            ClearPendingMovePreview();
             _store.SkillTargeting = ActiveSkillTargeting.None;
             _battle.RefreshSkillTargetingVisuals();
 
@@ -375,6 +377,7 @@ namespace XOPlayable.UI
         {
             if (_store.IsAIThinking || _engine.State != MatchState.Playing) return;
             if (_store.SkillTargeting == targetMode) { CancelTargeting(); return; }
+            ClearPendingMovePreview();
 
             if (currentStock > 0)
             {
@@ -406,6 +409,16 @@ namespace XOPlayable.UI
                     _battle.RefreshBottomActionBadges();
                     _battle.StatusBannerText.text = targetingPrompt;
                 });
+            }
+        }
+
+        private void ClearPendingMovePreview()
+        {
+            if (_store != null && _store.PendingConfirmCell.IsValid)
+            {
+                _store.PendingConfirmCell = XOCellPos.Invalid;
+                _battle.HideAimLoupe();
+                _battle.RefreshPendingConfirmUI(_getConfig().Mode);
             }
         }
 

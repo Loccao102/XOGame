@@ -51,3 +51,8 @@ Tools/QARunner/obj/
 Tools/EngineTests/TestResults/
 Tools/EngineTests/bin/
 Tools/EngineTests/obj/
+
+# Local CI logs & temp
+TestResults/*.log
+.utmp/
+

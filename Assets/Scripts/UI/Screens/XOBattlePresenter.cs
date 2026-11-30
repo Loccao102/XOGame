@@ -107,6 +107,7 @@ namespace XOPlayable.UI
         private LayoutElement _settingsBtnTextLE;
         private RectTransform _settingsRowRT;
         private HorizontalLayoutGroup _settingsRowHlg;
+        private Image _resetBtnBg;
         private Text _resetBtnText;
         private LayoutElement _resetBtnIconLE;
         private LayoutElement _resetBtnTextLE;
@@ -121,6 +122,22 @@ namespace XOPlayable.UI
         private readonly List<Text> _skillBadgeTexts = new List<Text>();
         private readonly List<RectTransform> _skillBadgeRTs = new List<RectTransform>();
 
+        private XOBoardDragAimHandler _dragAimHandler;
+        private GameObject _confirmBarObj;
+        private RectTransform _confirmBarRT;
+        private Image _confirmBtnIcon;
+        private Text _confirmBtnText;
+        private Text _cancelBtnText;
+        private GameObject _aimLoupeObj;
+        private RectTransform _aimLoupeRT;
+        private Text _loupeCoordText;
+        private readonly Image[] _loupeCellBgs = new Image[9];
+        private readonly Image[] _loupeCellPieces = new Image[9];
+        private Image _loupeCenterRing;
+
+        public bool IsLandscapeLayout => _lastIsLandscape;
+        public float LastBoardDragEndTime => _dragAimHandler != null ? _dragAimHandler.LastDragEndTime : -10f;
+
         public RectTransform GetRelicChipRT(CaroRelicType type)
             => _relicChipRTs.TryGetValue(type, out RectTransform rt) ? rt : null;
 
@@ -129,8 +146,24 @@ namespace XOPlayable.UI
         private readonly Action _onModeQuickClicked;
         private readonly Action _onSettingsClicked;
         private Action<CaroRelic, bool> _onRelicClicked;
+        private Action _onConfirmMoveClicked;
+        private Action _onCancelMoveClicked;
+        private Action<int, int, Vector2> _onDragAim;
+        private Action _onDragAimEnded;
 
         public void SetRelicClickHandler(Action<CaroRelic, bool> onRelicClicked) => _onRelicClicked = onRelicClicked;
+
+        public void SetMobileConfirmHandlers(
+            Action onConfirmMove,
+            Action onCancelMove,
+            Action<int, int, Vector2> onDragAim,
+            Action onDragEnd)
+        {
+            _onConfirmMoveClicked = onConfirmMove;
+            _onCancelMoveClicked = onCancelMove;
+            _onDragAim = onDragAim;
+            _onDragAimEnded = onDragEnd;
+        }
         private readonly Action _onHintClicked;
         private readonly Action _onUndoClicked;
         private readonly Action _onBombClicked;
@@ -216,7 +249,7 @@ namespace XOPlayable.UI
             _modeQuickBtnText.resizeTextMaxSize = 25;
             _modeQuickBtn.onClick.AddListener(() => { ClosePowersDrawer(); _onModeQuickClicked?.Invoke(); });
 
-            Button settingsBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconSwap, "Settings", new Vector2(335f, 80f), XOUIColors.Sky100, XOUIColors.Sky600, 25, centerContent: true);
+            Button settingsBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconSettings, "Settings", new Vector2(335f, 80f), XOUIColors.Sky100, XOUIColors.Sky600, 25, centerContent: true);
             settingsBtn.name = "BattleSettingsButton";
             _settingsBtnObj = settingsBtn.gameObject;
             _settingsBtnRT = settingsBtn.GetComponent<RectTransform>();
@@ -242,6 +275,7 @@ namespace XOPlayable.UI
 
             Button resetBtn = XOUIBuilder.CreateIcon3DButton(_frameRT, _font, XOProceduralAssets.IconUndo, "Reset", new Vector2(335f, 80f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 26, centerContent: true);
             resetBtn.name = "ResetButton";
+            _resetBtnBg = resetBtn.GetComponent<Image>();
             _resetBtnRT = resetBtn.GetComponent<RectTransform>();
             _resetBtnText = resetBtn.GetComponentInChildren<Text>();
             if (_resetBtnText != null) _resetBtnTextLE = _resetBtnText.GetComponent<LayoutElement>();
@@ -460,6 +494,14 @@ namespace XOPlayable.UI
 
             _boardGridLayout = gridObj.AddComponent<GridLayoutGroup>();
             _boardGridLayout.childAlignment = TextAnchor.MiddleCenter;
+
+            _dragAimHandler = gridObj.AddComponent<XOBoardDragAimHandler>();
+            _dragAimHandler.Initialize(
+                BoardGridContainerRT,
+                _boardGridLayout,
+                () => _currentGridSize,
+                (r, c, pos) => _onDragAim?.Invoke(r, c, pos),
+                () => _onDragAimEnded?.Invoke());
         }
 
         private void BuildSkillDockAndDrawer()
@@ -541,6 +583,244 @@ namespace XOPlayable.UI
                 hasBadge: true, ActiveSkillTargeting.SwapPiece, out _swapBadgeText, out _swapBadgeBg, out _, out _, out _);
 
             _powersDrawerObj.SetActive(false);
+
+            BuildConfirmMoveBar();
+            BuildAimLoupe();
+        }
+
+        private void BuildConfirmMoveBar()
+        {
+            _confirmBarObj = XOUIBuilder.CreateUIObject("ConfirmMoveBar", _frameRT);
+            _confirmBarRT = _confirmBarObj.GetComponent<RectTransform>();
+            _confirmBarRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _confirmBarRT.sizeDelta = new Vector2(1052f, 198f);
+
+            HorizontalLayoutGroup hlg = _confirmBarObj.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 18f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+
+            Button cancelBtn = XOUIBuilder.Create3DButton(_confirmBarRT, _font, "Cancel", new Vector2(340f, 198f), XOUIBuilder.GhostBtnFill, XOProceduralAssets.ColInk, 38);
+            cancelBtn.name = "CancelMoveButton";
+            LayoutElement cancelLE = cancelBtn.gameObject.AddComponent<LayoutElement>();
+            cancelLE.minWidth = 100f;
+            cancelLE.preferredWidth = 0f;
+            cancelLE.flexibleWidth = 0.34f;
+            _cancelBtnText = cancelBtn.GetComponentInChildren<Text>();
+            if (_cancelBtnText != null)
+            {
+                _cancelBtnText.resizeTextForBestFit = true;
+                _cancelBtnText.resizeTextMinSize = 24;
+                _cancelBtnText.resizeTextMaxSize = 42;
+            }
+            cancelBtn.onClick.AddListener(() => _onCancelMoveClicked?.Invoke());
+
+            Button confirmBtn = XOUIBuilder.CreateIcon3DButton(_confirmBarRT, _font, XOProceduralAssets.XPieceSprite, "Place X", new Vector2(694f, 198f), XOProceduralAssets.ColMint, XOProceduralAssets.ColInk, 44, centerContent: true);
+            confirmBtn.name = "ConfirmMoveButton";
+            LayoutElement confirmLE = confirmBtn.gameObject.AddComponent<LayoutElement>();
+            confirmLE.minWidth = 200f;
+            confirmLE.preferredWidth = 0f;
+            confirmLE.flexibleWidth = 0.66f;
+            Transform iconTr = confirmBtn.transform.Find("ContentRow/BtnIcon");
+            if (iconTr != null) _confirmBtnIcon = iconTr.GetComponent<Image>();
+            _confirmBtnText = confirmBtn.GetComponentInChildren<Text>();
+            if (_confirmBtnText != null)
+            {
+                _confirmBtnText.resizeTextForBestFit = true;
+                _confirmBtnText.resizeTextMinSize = 28;
+                _confirmBtnText.resizeTextMaxSize = 48;
+            }
+            confirmBtn.onClick.AddListener(() => _onConfirmMoveClicked?.Invoke());
+
+            _confirmBarObj.SetActive(false);
+        }
+
+        private void BuildAimLoupe()
+        {
+            _aimLoupeObj = XOUIBuilder.CreateUIObject("BoardAimLoupe", _frameRT);
+            _aimLoupeRT = _aimLoupeObj.GetComponent<RectTransform>();
+            _aimLoupeRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            _aimLoupeRT.sizeDelta = new Vector2(186f, 214f);
+
+            Image bg = _aimLoupeObj.AddComponent<Image>();
+            bg.sprite = XOProceduralAssets.ModalCardSprite;
+            bg.type = Image.Type.Sliced;
+            bg.color = Color.white;
+            bg.raycastTarget = false;
+
+            _loupeCoordText = XOUIBuilder.CreateText(_aimLoupeRT, _font, "H8", 22, FontStyle.Bold, TextAnchor.MiddleCenter);
+            _loupeCoordText.color = XOProceduralAssets.ColInk;
+            _loupeCoordText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            _loupeCoordText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            _loupeCoordText.rectTransform.offsetMin = new Vector2(8f, -38f);
+            _loupeCoordText.rectTransform.offsetMax = new Vector2(-8f, -4f);
+
+            GameObject gridObj = XOUIBuilder.CreateUIObject("LoupeGrid", _aimLoupeRT);
+            RectTransform gRT = gridObj.GetComponent<RectTransform>();
+            gRT.SetAnchor(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
+            gRT.anchoredPosition = new Vector2(0f, 93f);
+            gRT.sizeDelta = new Vector2(160f, 160f);
+
+            GridLayoutGroup glg = gridObj.AddComponent<GridLayoutGroup>();
+            glg.cellSize = new Vector2(50f, 50f);
+            glg.spacing = new Vector2(3f, 3f);
+            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            glg.constraintCount = 3;
+            glg.childAlignment = TextAnchor.MiddleCenter;
+
+            for (int i = 0; i < 9; i++)
+            {
+                GameObject cell = XOUIBuilder.CreateUIObject("LoupeCell_" + i, gRT);
+                Image cBg = cell.AddComponent<Image>();
+                cBg.sprite = XOProceduralAssets.SoftCellSprite;
+                cBg.type = Image.Type.Sliced;
+                cBg.raycastTarget = false;
+                _loupeCellBgs[i] = cBg;
+
+                GameObject piece = XOUIBuilder.CreateUIObject("LoupePiece", cell.transform);
+                RectTransform pRT = piece.GetComponent<RectTransform>();
+                pRT.anchorMin = new Vector2(0.12f, 0.12f);
+                pRT.anchorMax = new Vector2(0.88f, 0.88f);
+                pRT.offsetMin = Vector2.zero;
+                pRT.offsetMax = Vector2.zero;
+                Image pImg = piece.AddComponent<Image>();
+                pImg.preserveAspect = true;
+                pImg.raycastTarget = false;
+                pImg.enabled = false;
+                _loupeCellPieces[i] = pImg;
+
+                if (i == 4)
+                {
+                    GameObject ring = XOUIBuilder.CreateUIObject("LoupeCenterRing", cell.transform);
+                    RectTransform rRT = ring.GetComponent<RectTransform>();
+                    rRT.anchorMin = new Vector2(0.04f, 0.04f);
+                    rRT.anchorMax = new Vector2(0.96f, 0.96f);
+                    rRT.offsetMin = Vector2.zero;
+                    rRT.offsetMax = Vector2.zero;
+                    _loupeCenterRing = ring.AddComponent<Image>();
+                    _loupeCenterRing.sprite = XOProceduralAssets.HintTargetSprite;
+                    _loupeCenterRing.color = XOProceduralAssets.ColMint;
+                    _loupeCenterRing.raycastTarget = false;
+                }
+            }
+
+            _aimLoupeObj.SetActive(false);
+        }
+
+        public void SetResetConfirmArmed(bool armed)
+        {
+            if (_resetBtnBg != null)
+                _resetBtnBg.color = armed ? XOUIColors.Amber400 : XOProceduralAssets.ColMint;
+            if (_resetBtnText != null)
+                _resetBtnText.text = armed ? "Confirm?" : "Reset";
+        }
+
+        public void RefreshPendingConfirmUI(GameMode mode)
+        {
+            if (_confirmBarObj == null) return;
+            bool hasPending = _store != null && _store.PendingConfirmCell.IsValid && _engine.State == MatchState.Playing;
+            bool showPowers = mode == GameMode.TowerClimb || mode == GameMode.Tower2;
+
+            _confirmBarObj.SetActive(hasPending);
+            if (_primaryDockRTs[0] != null) _primaryDockRTs[0].gameObject.SetActive(!hasPending);
+            if (_primaryDockRTs[1] != null) _primaryDockRTs[1].gameObject.SetActive(!hasPending);
+            if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(!hasPending && showPowers);
+
+            if (hasPending)
+            {
+                CellPiece mover = _engine.CurrentTurn;
+                string skinId = (_store.ActivePieceSkin != null) ? _store.ActivePieceSkin.id : "classic_xo";
+                if (_confirmBtnIcon != null)
+                    _confirmBtnIcon.sprite = XOProceduralAssets.GetPieceSkinSprite(skinId, mover == CellPiece.X);
+                if (_confirmBtnText != null)
+                    _confirmBtnText.text = mover == CellPiece.X ? "Place X" : "Place O";
+                _confirmBarObj.transform.SetAsLastSibling();
+            }
+        }
+
+        public void ShowAimLoupe(int row, int col, Vector2 screenPos, CellPiece moverPiece)
+        {
+            if (_aimLoupeObj == null || _aimLoupeRT == null || _frameRT == null || _store == null) return;
+
+            XOThemePalette theme = _store.ActiveTheme;
+            XOPieceSkin skin = _store.ActivePieceSkin;
+            string skinId = (skin != null) ? skin.id : "classic_xo";
+            int size = _engine.BoardSize;
+
+            if (_loupeCoordText != null)
+                _loupeCoordText.text = $"{(char)('A' + Mathf.Clamp(col, 0, 25))}{row + 1}";
+
+            for (int dr = -1; dr <= 1; dr++)
+            {
+                for (int dc = -1; dc <= 1; dc++)
+                {
+                    int idx = (dr + 1) * 3 + (dc + 1);
+                    int rr = row + dr;
+                    int cc = col + dc;
+                    Image bg = _loupeCellBgs[idx];
+                    Image pImg = _loupeCellPieces[idx];
+                    if (bg == null || pImg == null) continue;
+
+                    if (rr < 0 || rr >= size || cc < 0 || cc >= size)
+                    {
+                        bg.color = XOUIColors.Slate600;
+                        pImg.enabled = false;
+                        continue;
+                    }
+
+                    bool isAlt = ((rr + cc) % 2 == 1);
+                    Color cellCol = (isAlt ? theme.cellAlternateColor : theme.cellNormalColor).ToUnityColor();
+                    CellPiece piece = _engine.Board[rr, cc];
+
+                    if (dr == 0 && dc == 0)
+                    {
+                        bg.color = Color.Lerp(cellCol, XOProceduralAssets.ColMint, 0.42f);
+                        pImg.enabled = true;
+                        pImg.sprite = XOProceduralAssets.GetPieceSkinSprite(skinId, moverPiece == CellPiece.X);
+                        pImg.color = new Color(1f, 1f, 1f, 0.72f);
+                    }
+                    else
+                    {
+                        if (_engine.FrozenTurns[rr, cc] > 0)
+                            bg.color = XOUIColors.Sky600;
+                        else if (_engine.IsRockObstacle(rr, cc) && piece == CellPiece.Empty)
+                            bg.color = XOUIColors.Slate800;
+                        else
+                            bg.color = cellCol;
+
+                        if (piece != CellPiece.Empty)
+                        {
+                            pImg.enabled = true;
+                            pImg.sprite = XOProceduralAssets.GetPieceSkinSprite(skinId, piece == CellPiece.X);
+                            pImg.color = Color.white;
+                        }
+                        else
+                        {
+                            pImg.enabled = false;
+                        }
+                    }
+                }
+            }
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_frameRT, screenPos, null, out Vector2 localPt))
+            {
+                float halfW = _frameSize.x * 0.5f - 102f;
+                float halfH = _frameSize.y * 0.5f - 118f;
+                float lx = Mathf.Clamp(localPt.x, -halfW, halfW);
+                float ly = Mathf.Clamp(localPt.y + 175f, -halfH, halfH);
+                _aimLoupeRT.anchoredPosition = new Vector2(lx, ly);
+            }
+
+            _aimLoupeObj.SetActive(true);
+            _aimLoupeObj.transform.SetAsLastSibling();
+        }
+
+        public void HideAimLoupe()
+        {
+            if (_aimLoupeObj != null && _aimLoupeObj.activeSelf)
+                _aimLoupeObj.SetActive(false);
         }
 
         private void OnPowersToggleClicked()
@@ -715,6 +995,7 @@ namespace XOPlayable.UI
             int size = _engine.BoardSize;
             MoveRecord? lastMove = _engine.GetLastMove();
             XOCellPos hint = _store.ActiveHintCell;
+            XOCellPos pending = _store != null ? _store.PendingConfirmCell : XOCellPos.Invalid;
             ActiveSkillTargeting targeting = _store.SkillTargeting;
             XOThemePalette theme = _store.ActiveTheme;
             XOPieceSkin skin = _store.ActivePieceSkin;
@@ -736,6 +1017,8 @@ namespace XOPlayable.UI
                     bool isBombTarget = targeting == ActiveSkillTargeting.BombDestroy && piece == targetOpponent;
                     bool isSwapTarget = targeting == ActiveSkillTargeting.SwapPiece && piece == targetOpponent;
                     bool isBossCore = _engine.IsBossCoreCell(r, c);
+                    bool isPending = pending.IsValid && pending.x == r && pending.y == c;
+                    bool isCrosshair = pending.IsValid && !isPending && (pending.x == r || pending.y == c);
                     BossIntentType intentHere = (_engine.PendingBossIntentCell.IsValid
                         && _engine.PendingBossIntentCell.x == r
                         && _engine.PendingBossIntentCell.y == c)
@@ -757,7 +1040,10 @@ namespace XOPlayable.UI
                         (_engine.VariantRule == XOVariantRule.GobbletStack) ? _engine.PieceSizes[r, c] : 0,
                         animateLastMove && isLast,
                         isBossCore,
-                        intentHere);
+                        intentHere,
+                        isPending,
+                        isCrosshair,
+                        _engine.CurrentTurn);
                 }
             }
 
@@ -897,9 +1183,13 @@ namespace XOPlayable.UI
 
             // Basic Mode has Settings button + NO Mode chip + NO Powers; Tower has Relics chip + Powers + NO Settings.
             bool showPowers = isTowerAny;
+            bool hasPendingConfirm = _store != null && _store.PendingConfirmCell.IsValid && _engine.State == MatchState.Playing;
             if (_rulesChipRT != null) _rulesChipRT.gameObject.SetActive(isTowerAny);
             if (_settingsBtnObj != null) _settingsBtnObj.SetActive(!showPowers);
-            if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+            if (_primaryDockRTs[0] != null) _primaryDockRTs[0].gameObject.SetActive(!hasPendingConfirm);
+            if (_primaryDockRTs[1] != null) _primaryDockRTs[1].gameObject.SetActive(!hasPendingConfirm);
+            if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(!hasPendingConfirm && showPowers);
+            if (_confirmBarObj != null && _confirmBarObj.activeSelf != hasPendingConfirm) RefreshPendingConfirmUI(mode);
             if (!showPowers) ClosePowersDrawer();
 
             // Right counter pill only appears in Tower (hands left) or Puzzle (moves left).
@@ -927,8 +1217,10 @@ namespace XOPlayable.UI
                 StatusBannerText.rectTransform.offsetMin = new Vector2(showCounter ? 30f : 24f, 20f);
                 StatusBannerText.rectTransform.offsetMax = new Vector2(showCounter ? (_lastIsLandscape ? -206f : -232f) : -24f, -4f);
 
-                // Keep active Bomb/Freeze/Swap or Hint prompts visible until cleared.
-                bool preservePrompt = _store.SkillTargeting != ActiveSkillTargeting.None || _store.ActiveHintCell.IsValid;
+                // Keep active Bomb/Freeze/Swap, Hint, or Confirm Move prompts visible until cleared.
+                bool preservePrompt = _store.SkillTargeting != ActiveSkillTargeting.None
+                    || _store.ActiveHintCell.IsValid
+                    || _store.PendingConfirmCell.IsValid;
                 if (!preservePrompt)
                 {
                     string activeSym = _engine.CurrentTurn == CellPiece.X ? "X" : "O";
@@ -1320,7 +1612,10 @@ namespace XOPlayable.UI
 
                 // Bottom thumb dock: 2 clean 50/50 tiles (Hint, Undo) in Basic Mode; 3 tiles (+ Powers) in Tower 1.0 / 2.0.
                 bool showPowers = isTowerAny;
-                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+                bool hasPendingConfirm = _confirmBarObj != null && _confirmBarObj.activeSelf;
+                if (_primaryDockRTs[0] != null) _primaryDockRTs[0].gameObject.SetActive(!hasPendingConfirm);
+                if (_primaryDockRTs[1] != null) _primaryDockRTs[1].gameObject.SetActive(!hasPendingConfirm);
+                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(!hasPendingConfirm && showPowers);
                 int dockCount = showPowers ? 3 : 2;
                 const float gap = 18f;
                 float dockH = Mathf.Lerp(178f, 218f, tallT);
@@ -1330,6 +1625,7 @@ namespace XOPlayable.UI
                 {
                     Place(_primaryDockRTs[i], 14f + (tileW + gap) * i, dockY, tileW, dockH);
                 }
+                Place(_confirmBarRT, 14f, dockY, 1052f, dockH);
 
                 // GIANT edge-to-edge board centered cleanly between HUD/Relic Deck and thumb dock
                 float relicBarH = Mathf.Lerp(134f, 152f, tallT);
@@ -1383,7 +1679,10 @@ namespace XOPlayable.UI
                 Place(_relicBarRT, x0, 422f, w, 166f);
 
                 bool showPowers = isTowerAny;
-                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(showPowers);
+                bool hasPendingConfirm = _confirmBarObj != null && _confirmBarObj.activeSelf;
+                if (_primaryDockRTs[0] != null) _primaryDockRTs[0].gameObject.SetActive(!hasPendingConfirm);
+                if (_primaryDockRTs[1] != null) _primaryDockRTs[1].gameObject.SetActive(!hasPendingConfirm);
+                if (_primaryDockRTs[2] != null) _primaryDockRTs[2].gameObject.SetActive(!hasPendingConfirm && showPowers);
                 int dockCount = showPowers ? 3 : 2;
                 float dockY = hasRelics ? 606f : 444f;
                 const float gap = 20f, dockH = 184f;
@@ -1392,6 +1691,7 @@ namespace XOPlayable.UI
                 {
                     Place(_primaryDockRTs[i], x0 + (tileW + gap) * i, dockY, tileW, dockH);
                 }
+                Place(_confirmBarRT, x0, dockY, w, dockH);
 
                 // On Desktop, Powers drawer opens cleanly below the 3 primary tiles without covering HUD.
                 Place(_powersDrawerRT, x0, dockY + dockH + 18f, w, 180f);
@@ -1479,6 +1779,9 @@ namespace XOPlayable.UI
             Vector2 badgeRectSize = isLandscape ? new Vector2(58f, 40f) : new Vector2(82f, 54f);
             for (int i = 0; i < _skillBadgeRTs.Count; i++)
                 if (_skillBadgeRTs[i] != null) _skillBadgeRTs[i].sizeDelta = badgeRectSize;
+
+            SetResponsiveTextSize(_confirmBtnText, isLandscape ? 32 : 48, isLandscape ? 22 : 30);
+            SetResponsiveTextSize(_cancelBtnText, isLandscape ? 28 : 42, isLandscape ? 20 : 26);
         }
 
         private static void SetSquareLayoutElement(LayoutElement le, float size)

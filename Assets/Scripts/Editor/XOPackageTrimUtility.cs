@@ -36,7 +36,6 @@ namespace XOPlayable.EditorTools
             "com.unity.modules.accessibility",
             "com.unity.modules.adaptiveperformance",
             "com.unity.modules.ai",
-            "com.unity.modules.androidjni",
             "com.unity.modules.animation",
             "com.unity.modules.assetbundle",
             "com.unity.modules.cloth",

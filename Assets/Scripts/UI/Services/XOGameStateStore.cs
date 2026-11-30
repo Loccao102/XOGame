@@ -18,6 +18,13 @@ namespace XOPlayable.UI
         Battle = 1
     }
 
+    public enum MoveInputMode
+    {
+        Auto15x15 = 0,
+        AlwaysConfirm = 1,
+        OneTap = 2
+    }
+
     /// <summary>Snapshot of match configuration parameters shared across match controllers.</summary>
     public readonly struct XOMatchConfig
     {
@@ -57,6 +64,9 @@ namespace XOPlayable.UI
         private const string KeySwapStock = "XO_SwapStock";
         private const string KeyFreeSpinAvailable = "XO_FreeSpinAvailable";
         private const string KeyPlayerGoesFirst = "XO_PlayerGoesFirst";
+        private const string KeyRemoveAds = "XO_RemoveAds";
+        private const string KeyHapticsEnabled = "XO_HapticsEnabled";
+        private const string KeyMoveInputMode = "XO_MoveInputMode";
 
         public event Action OnEconomyChanged;
 
@@ -80,6 +90,7 @@ namespace XOPlayable.UI
         public float TurnTimerRemaining { get; set; }
         public ActiveSkillTargeting SkillTargeting { get; set; } = ActiveSkillTargeting.None;
         public XOCellPos ActiveHintCell { get; set; } = XOCellPos.Invalid;
+        public XOCellPos PendingConfirmCell { get; set; } = XOCellPos.Invalid;
         public XOPuzzleStage CurrentPuzzle { get; set; }
 
         public XOThemePalette ActiveTheme { get; private set; }
@@ -138,6 +149,24 @@ namespace XOPlayable.UI
             set => SetStoredInt(KeyPlayerGoesFirst, value ? 1 : 0);
         }
 
+        public bool RemoveAdsOwned
+        {
+            get => XOStorage.GetInt(KeyRemoveAds, 0) == 1;
+            set => SetStoredInt(KeyRemoveAds, value ? 1 : 0);
+        }
+
+        public bool HapticsEnabled
+        {
+            get => XOStorage.GetInt(KeyHapticsEnabled, 1) == 1;
+            set => SetStoredInt(KeyHapticsEnabled, value ? 1 : 0);
+        }
+
+        public MoveInputMode MoveInputMode
+        {
+            get => (MoveInputMode)Mathf.Clamp(XOStorage.GetInt(KeyMoveInputMode, 0), 0, 2);
+            set => SetStoredInt(KeyMoveInputMode, Mathf.Clamp((int)value, 0, 2));
+        }
+
         /// <summary>Build/feature flag controlling Tower 2.0 visibility (hidden by default for v1 focus).</summary>
         public bool ShowTower2 { get; set; } = false;
 
@@ -188,6 +217,7 @@ namespace XOPlayable.UI
             IsOutOfMovesPuzzleRevive = false;
             SkillTargeting = ActiveSkillTargeting.None;
             ActiveHintCell = XOCellPos.Invalid;
+            PendingConfirmCell = XOCellPos.Invalid;
             TurnTimerRemaining = turnTimeLimit;
         }
 

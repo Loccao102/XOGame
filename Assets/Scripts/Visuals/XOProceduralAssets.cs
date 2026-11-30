@@ -148,6 +148,7 @@ namespace XOPlayable.Visuals
         public static Sprite IconHome        => GetOrBuild("icon_home", () => XOActionIcons.CreateHomeIcon(128));
         public static Sprite IconHeart       => GetOrBuild("icon_heart", () => XOActionIcons.CreateHeartIcon(128));
         public static Sprite IconRelic       => GetOrBuild("icon_relic", () => XORewardIcons.CreateRelicJokerIcon(128));
+        public static Sprite IconSettings    => GetOrBuild("icon_settings", () => XOHudIcons.CreateSettingsGearIcon(128));
         public static Sprite IconGoldStar    => GetOrBuild("piece_gold_star", () => XOHudIcons.CreatePlayStarIcon(128));
         public static Sprite LogoMyG         => LoadOptionalSprite("logo_myg");
         public static Sprite LogoMyGIcon     => LoadOptionalSprite("logo_myg_icon");

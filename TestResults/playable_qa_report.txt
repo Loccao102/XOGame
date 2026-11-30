@@ -1,6 +1,6 @@
 ==========================================================================
 CARO X-O PRO - COMPREHENSIVE PLAYABLE AUDIT & QA REPORT
-Generated: 2026-11-25 16:16:47 | Duration: 1.35s
+Generated: 2026-11-27 15:38:21 | Duration: 0.97s
 ==========================================================================
 OVERALL SCORE: 100 / 100
 PLAYABLE READINESS: EXCELLENT - 100% READY FOR STORE/YOUTUBE PLAYABLE

@@ -16,6 +16,8 @@ namespace XOPlayable.UI
         private Image _bgImage;
         private Image _specialTileImage;
         private Image _pieceImage;
+        private Image _previewPieceImage;
+        private Image _previewRingImage;
         private Image _hintOverlayImage;
         private Image _shapeHintOverlayImage;
         private Image _lastMoveDotImage;
@@ -37,6 +39,9 @@ namespace XOPlayable.UI
         private int _gobbleSize;
         private bool _isBossCore;
         private BossIntentType _bossIntent = BossIntentType.None;
+        private bool _isPendingPreview;
+        private bool _isCrosshairAxis;
+        private CellPiece _previewPiece = CellPiece.Empty;
         private XOThemePalette _theme;
         private XOPieceSkin _pieceSkin;
 
@@ -74,6 +79,30 @@ namespace XOPlayable.UI
             _pieceImage = pieceObj.GetComponent<Image>();
             _pieceImage.raycastTarget = false;
             _pieceImage.enabled = false;
+
+            // Ghost Preview Piece & Target Ring (tap-to-confirm / drag-aim ergonomics)
+            GameObject previewPieceObj = new GameObject("PreviewPiece", typeof(RectTransform), typeof(Image));
+            previewPieceObj.transform.SetParent(transform, false);
+            RectTransform ppRT = previewPieceObj.GetComponent<RectTransform>();
+            ppRT.anchorMin = new Vector2(0.11f, 0.11f);
+            ppRT.anchorMax = new Vector2(0.89f, 0.89f);
+            ppRT.offsetMin = Vector2.zero;
+            ppRT.offsetMax = Vector2.zero;
+            _previewPieceImage = previewPieceObj.GetComponent<Image>();
+            _previewPieceImage.raycastTarget = false;
+            _previewPieceImage.enabled = false;
+
+            GameObject previewRingObj = new GameObject("PreviewRing", typeof(RectTransform), typeof(Image));
+            previewRingObj.transform.SetParent(transform, false);
+            RectTransform prRT = previewRingObj.GetComponent<RectTransform>();
+            prRT.anchorMin = new Vector2(0.04f, 0.04f);
+            prRT.anchorMax = new Vector2(0.96f, 0.96f);
+            prRT.offsetMin = Vector2.zero;
+            prRT.offsetMax = Vector2.zero;
+            _previewRingImage = previewRingObj.GetComponent<Image>();
+            _previewRingImage.sprite = XOProceduralAssets.HintTargetSprite;
+            _previewRingImage.raycastTarget = false;
+            _previewRingImage.enabled = false;
 
             // Freeze Snowflake Icon
             GameObject freezeIconObj = new GameObject("FreezeIcon", typeof(RectTransform), typeof(Image));
@@ -199,7 +228,10 @@ namespace XOPlayable.UI
             int gobbleSize = 0,
             bool animatePop = false,
             bool isBossCore = false,
-            BossIntentType bossIntent = BossIntentType.None)
+            BossIntentType bossIntent = BossIntentType.None,
+            bool isPendingPreview = false,
+            bool isCrosshairAxis = false,
+            CellPiece previewPiece = CellPiece.Empty)
         {
             _currentPiece = piece;
             _specialTile = specialTile;
@@ -216,6 +248,9 @@ namespace XOPlayable.UI
             _gobbleSize = gobbleSize;
             _isBossCore = isBossCore;
             _bossIntent = bossIntent;
+            _isPendingPreview = isPendingPreview;
+            _isCrosshairAxis = isCrosshairAxis;
+            _previewPiece = previewPiece;
 
             RefreshVisuals();
 
@@ -276,6 +311,10 @@ namespace XOPlayable.UI
             {
                 _bgImage.color = Color.Lerp(baseCellColor, XOUIColors.Orange500, 0.36f);
             }
+            else if (_isPendingPreview)
+            {
+                _bgImage.color = Color.Lerp(baseCellColor, XOProceduralAssets.ColMint, 0.36f);
+            }
             else if (_isLastMove)
             {
                 _bgImage.color = _theme.cellLastMoveColor.ToUnityColor();
@@ -283,6 +322,10 @@ namespace XOPlayable.UI
             else if (_isHintCell)
             {
                 _bgImage.color = Color.Lerp(baseCellColor, _theme.goldAdColor.ToUnityColor(), 0.35f);
+            }
+            else if (_isCrosshairAxis && _currentPiece == CellPiece.Empty && _frozenTurns <= 0 && _specialTile != SpecialTileType.RockObstacle)
+            {
+                _bgImage.color = Color.Lerp(baseCellColor, XOUIColors.Sky400, 0.14f);
             }
             else if (_currentPiece == CellPiece.Empty && _specialTile == SpecialTileType.ExtraTurnLightning)
             {
@@ -408,6 +451,27 @@ namespace XOPlayable.UI
                 _pieceImage.color = Color.white;
             }
 
+            string previewSkinId = (_pieceSkin != null) ? _pieceSkin.id : "classic_xo";
+            bool showPreview = _isPendingPreview && _previewPiece != CellPiece.Empty;
+            if (_previewPieceImage != null)
+            {
+                _previewPieceImage.enabled = showPreview;
+                if (showPreview)
+                {
+                    _previewPieceImage.sprite = XOProceduralAssets.GetPieceSkinSprite(previewSkinId, _previewPiece == CellPiece.X);
+                    _previewPieceImage.color = new Color(1f, 1f, 1f, 0.58f);
+                }
+            }
+            if (_previewRingImage != null)
+            {
+                _previewRingImage.enabled = showPreview;
+                if (showPreview)
+                {
+                    _previewRingImage.color = XOProceduralAssets.ColMint;
+                    _previewRingImage.rectTransform.localScale = Vector3.one;
+                }
+            }
+
             // Last Move Dot
             _lastMoveDotImage.enabled = _isLastMove && !_isWinningCell && _currentPiece != CellPiece.Empty;
             if (_lastMoveDotImage.enabled)
@@ -448,6 +512,14 @@ namespace XOPlayable.UI
 
         private void Update()
         {
+            if (_isPendingPreview && _previewRingImage != null && _previewRingImage.enabled)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
+                float pulse = 0.92f + 0.12f * wave;
+                _previewRingImage.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+                if (_previewPieceImage != null && _previewPieceImage.enabled)
+                    _previewPieceImage.color = new Color(1f, 1f, 1f, 0.48f + 0.20f * wave);
+            }
             if (_isShapeHint && _shapeHintOverlayImage != null && _shapeHintOverlayImage.enabled)
             {
                 float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.5f + (Row + Col) * 0.4f);

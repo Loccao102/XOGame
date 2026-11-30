@@ -396,6 +396,51 @@ namespace XOPlayable.Visuals
             }
             return FinalizeIcon(tex, px, size);
         }
+
+        /// <summary>
+        /// 9. Settings Gear: Rounded 8-tooth gear icon with ink border, sky-blue fill, and clean center hub hole.
+        /// </summary>
+        internal static Sprite CreateSettingsGearIcon(int size)
+        {
+            Texture2D tex = NewTex(size, size);
+            Color[] px = new Color[size * size];
+            Vector2 c = new Vector2(size * 0.5f, size * 0.5f);
+            float strokeW = size * 0.075f;
+            float rBody = size * 0.30f;
+            float rTip = size * 0.43f;
+            float rHole = size * 0.145f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 rel = new Vector2(x + 0.5f, y + 0.5f) - c;
+                    float dist = rel.magnitude;
+                    float angle = Mathf.Atan2(rel.y, rel.x);
+                    float wave = Mathf.Clamp01(0.5f + 0.95f * Mathf.Cos(angle * 8f));
+                    float rGear = Mathf.Lerp(rBody, rTip, wave);
+                    float dOuter = dist - rGear;
+                    float dHole = rHole - dist;
+                    float d = Mathf.Max(dOuter, dHole);
+
+                    if (d > 0.8f)
+                    {
+                        px[y * size + x] = Color.clear;
+                        continue;
+                    }
+
+                    float alpha = Mathf.Clamp01(0.7f - d);
+                    if (d > -strokeW)
+                    {
+                        px[y * size + x] = WithAlpha(ColInk, alpha);
+                        continue;
+                    }
+
+                    px[y * size + x] = WithAlpha(ColSky, alpha);
+                }
+            }
+            return FinalizeIcon(tex, px, size);
+        }
     }
 }
 

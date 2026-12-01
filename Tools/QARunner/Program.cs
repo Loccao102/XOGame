@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEngine;
+using XOPlayable.Ads;
 using XOPlayable.Core;
 using XOPlayable.Visuals;
 
@@ -547,6 +548,33 @@ namespace XOPlayable.QARunner
             // 8. PLAYABLE SDK & WEBGL BRIDGE COMPLIANCE
             // -------------------------------------------------------------
             Console.WriteLine("\n>>> SECTION 8: PLAYABLE SDK & TECHNICAL COMPLIANCE");
+            bool androidAdMobConfigured = !XOAdMobConfig.UseTestAds
+                && XOAdMobConfig.IsAndroidProductionReady
+                && XOAdMobConfig.AndroidAppId == XOAdMobConfig.ProductionAndroidAppId
+                && XOAdMobConfig.BannerUnitId == XOAdMobConfig.ProductionAndroidBanner
+                && XOAdMobConfig.InterstitialUnitId == XOAdMobConfig.ProductionAndroidInterstitial
+                && XOAdMobConfig.RewardedUnitId == XOAdMobConfig.ProductionAndroidRewarded;
+            bool adMobRejectsTestAndMismatchedIds =
+                !XOAdMobConfig.AreValidProductionIds(
+                    XOAdMobConfig.TestAndroidAppId,
+                    XOAdMobConfig.TestAndroidBanner,
+                    XOAdMobConfig.TestAndroidInterstitial,
+                    XOAdMobConfig.TestAndroidRewarded)
+                && !XOAdMobConfig.AreValidProductionIds(
+                    XOAdMobConfig.ProductionAndroidAppId,
+                    XOAdMobConfig.TestAndroidBanner,
+                    XOAdMobConfig.ProductionAndroidInterstitial,
+                    XOAdMobConfig.ProductionAndroidRewarded)
+                && !XOAdMobConfig.AreValidProductionIds(
+                    XOAdMobConfig.ProductionAndroidAppId,
+                    "ca-app-pub-1234567890123456/1234567890",
+                    XOAdMobConfig.ProductionAndroidInterstitial,
+                    XOAdMobConfig.ProductionAndroidRewarded);
+            AssertTest("AdMob Android: Production IDs Selected", androidAdMobConfigured,
+                "Android resolves the configured App ID and Banner, Interstitial, and Rewarded units");
+            AssertTest("AdMob Android: Sample and Mismatched IDs Rejected", adMobRejectsTestAndMismatchedIds,
+                "Release configuration rejects Google sample units and units from another publisher");
+
             string jslibPath = FindRootFile("Assets/Plugins/WebGL/XOPlayableWebGLBridge.jslib");
             bool hasJslib = File.Exists(jslibPath);
             string jslibText = hasJslib ? File.ReadAllText(jslibPath) : "";

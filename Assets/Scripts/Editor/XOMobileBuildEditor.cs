@@ -147,10 +147,10 @@ namespace XOPlayable.EditorTools
             }
         }
 
-        /// <summary>Writes the AdMob App IDs from XOAdMobConfig into both the plugin settings asset and an Android manifest library so APPLICATION_ID is guaranteed in every APK/AAB.</summary>
+        /// <summary>Writes the AdMob App ID into plugin settings and the highest-priority Android manifest.</summary>
         private static void ApplyAdMobSettings()
         {
-            WriteAndroidAdMobManifestLib(XOAdMobConfig.AndroidAppId);
+            WriteAndroidAdMobMainManifest(XOAdMobConfig.AndroidAppId);
 
             Type settingsType = null;
             foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
@@ -180,25 +180,19 @@ namespace XOPlayable.EditorTools
             Debug.Log($"[XO Mobile] AdMob App IDs applied (testAds={XOAdMobConfig.UseTestAds}) Android={XOAdMobConfig.AndroidAppId}");
         }
 
-        private static void WriteAndroidAdMobManifestLib(string androidAppId)
+        private static void WriteAndroidAdMobMainManifest(string androidAppId)
         {
             if (string.IsNullOrWhiteSpace(androidAppId)) return;
-            const string libDir = "Assets/Plugins/Android/XOAdMobManifest.androidlib";
-            if (!Directory.Exists(libDir)) Directory.CreateDirectory(libDir);
-
-            string propsPath = Path.Combine(libDir, "project.properties");
-            const string propsContent = "target=android-31\nandroid.library=true\n";
-            if (!File.Exists(propsPath) || File.ReadAllText(propsPath) != propsContent)
-                File.WriteAllText(propsPath, propsContent);
+            const string androidPluginDir = "Assets/Plugins/Android";
+            if (!Directory.Exists(androidPluginDir)) Directory.CreateDirectory(androidPluginDir);
 
             string escapedId = System.Security.SecurityElement.Escape(androidAppId.Trim()) ?? androidAppId.Trim();
-            string manifestPath = Path.Combine(libDir, "AndroidManifest.xml");
+            string manifestPath = Path.Combine(androidPluginDir, "AndroidManifest.xml");
             string manifestContent =
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
                 "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
                 "    xmlns:tools=\"http://schemas.android.com/tools\"\n" +
-                "    package=\"vn.myg.gomukutower.admobmanifest\">\n" +
-                "  <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "    package=\"vn.myg.gomukutower\">\n" +
                 "  <application>\n" +
                 $"    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"{escapedId}\" tools:replace=\"android:value\" />\n" +
                 "  </application>\n" +
@@ -208,6 +202,7 @@ namespace XOPlayable.EditorTools
                 File.WriteAllText(manifestPath, manifestContent);
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             }
+
         }
 
         private static void SetStringProp(SerializedObject so, string name, string value)
@@ -220,7 +215,7 @@ namespace XOPlayable.EditorTools
         {
             if (!XOAdMobConfig.UseTestAds && !XOAdMobConfig.IsAndroidProductionReady)
             {
-                Debug.LogError("[XO Mobile] XOAdMobConfig.UseTestAds is FALSE, but one or more ProductionAndroid* AdMob IDs are missing or still using Google sample IDs. Fill XOAdMobConfig.cs before building release.");
+                Debug.LogError("[XO Mobile] Production Android AdMob IDs are missing, malformed, mismatched, or still use Google's sample IDs. Check XOAdMobConfig.cs before building.");
                 return false;
             }
 
@@ -232,6 +227,14 @@ namespace XOPlayable.EditorTools
 
             EditorUserBuildSettings.buildAppBundle = buildAppBundle;
             ApplyOptionalAndroidKeystore(preferLocalReleaseKeystore: buildAppBundle);
+
+            if (buildAppBundle && !HasAndroidReleaseSigningConfiguration())
+            {
+                const string message = "A release AAB needs a valid custom keystore, alias, and passwords. Configure these in the ignored Keystores/keystore.env file.";
+                Debug.LogError("[XO Mobile] " + message);
+                if (interactive) EditorUtility.DisplayDialog("Release Keystore Required", message, "OK");
+                return false;
+            }
 
             string outFile = Path.Combine(outDir, buildAppBundle ? "GomokuTower.aab" : "GomokuTower.apk");
             string scenePath = ResolveMainScenePath();
@@ -268,6 +271,12 @@ namespace XOPlayable.EditorTools
 
         private static bool ExportIosXcode(bool interactive)
         {
+            if (!XOAdMobConfig.UseTestAds && !XOAdMobConfig.IsIosProductionReady)
+            {
+                Debug.LogError("[XO Mobile] Production iOS AdMob IDs are missing, malformed, mismatched, or still use Google's sample IDs. Check XOAdMobConfig.cs before exporting iOS.");
+                return false;
+            }
+
             ConfigureMobileSettings(interactive: false);
             if (interactive) EditorSceneManager.SaveOpenScenes();
 
@@ -294,6 +303,17 @@ namespace XOPlayable.EditorTools
 
             Debug.LogError($"[XO Mobile] iOS export failed: {report.summary.result} ({report.summary.totalErrors} error(s)).");
             return false;
+        }
+
+        private static bool HasAndroidReleaseSigningConfiguration()
+        {
+            string keystorePath = PlayerSettings.Android.keystoreName;
+            return PlayerSettings.Android.useCustomKeystore
+                && !string.IsNullOrWhiteSpace(keystorePath)
+                && File.Exists(keystorePath)
+                && !string.IsNullOrWhiteSpace(PlayerSettings.Android.keyaliasName)
+                && !string.IsNullOrEmpty(PlayerSettings.Android.keystorePass)
+                && !string.IsNullOrEmpty(PlayerSettings.Android.keyaliasPass);
         }
 
         private static void ApplyOptionalAndroidKeystore(bool preferLocalReleaseKeystore)

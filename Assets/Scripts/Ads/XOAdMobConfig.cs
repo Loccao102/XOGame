@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace XOPlayable.Ads
 {
     /// <summary>
@@ -8,13 +10,13 @@ namespace XOPlayable.Ads
     public static class XOAdMobConfig
     {
         /// <summary>true = Google sample ad units (dev/QA). false = production units (store release).</summary>
-        public const bool UseTestAds = true;
+        public const bool UseTestAds = false;
 
         // ---------------------------------------------------------------- App IDs (written to the AdMob plugin settings by the build editor)
         public const string TestAndroidAppId = "ca-app-pub-3940256099942544~3347511713";
         public const string TestIosAppId = "ca-app-pub-3940256099942544~1458002511";
 
-        public const string ProductionAndroidAppId = "";
+        public const string ProductionAndroidAppId = "ca-app-pub-7317744469269874~3892315291";
         public const string ProductionIosAppId = "";
 
         // ---------------------------------------------------------------- Test ad units
@@ -27,9 +29,9 @@ namespace XOPlayable.Ads
         public const string TestIosRewarded = "ca-app-pub-3940256099942544/1712485313";
 
         // ---------------------------------------------------------------- Production ad units (fill after AdMob console setup)
-        public const string ProductionAndroidBanner = "";
-        public const string ProductionAndroidInterstitial = "";
-        public const string ProductionAndroidRewarded = "";
+        public const string ProductionAndroidBanner = "ca-app-pub-7317744469269874/7967291670";
+        public const string ProductionAndroidInterstitial = "ca-app-pub-7317744469269874/6979971079";
+        public const string ProductionAndroidRewarded = "ca-app-pub-7317744469269874/3571596145";
 
         public const string ProductionIosBanner = "";
         public const string ProductionIosInterstitial = "";
@@ -43,16 +45,40 @@ namespace XOPlayable.Ads
         /// <summary>Minimum seconds between two interstitials.</summary>
         public const float InterstitialMinSeconds = 90f;
 
-        public static string AndroidAppId => UseTestAds || string.IsNullOrEmpty(ProductionAndroidAppId) ? TestAndroidAppId : ProductionAndroidAppId;
-        public static string IosAppId => UseTestAds || string.IsNullOrEmpty(ProductionIosAppId) ? TestIosAppId : ProductionIosAppId;
+        private const string GoogleTestPublisherId = "3940256099942544";
+        private static readonly Regex AppIdPattern = new Regex(@"^ca-app-pub-(\d{16})~(\d{10})$", RegexOptions.Compiled);
+        private static readonly Regex AdUnitIdPattern = new Regex(@"^ca-app-pub-(\d{16})/(\d{10})$", RegexOptions.Compiled);
 
-        /// <summary>True when all 4 Android production AdMob IDs are filled and do not use Google's sample App ID.</summary>
-        public static bool IsAndroidProductionReady =>
-            !string.IsNullOrWhiteSpace(ProductionAndroidAppId) &&
-            !string.IsNullOrWhiteSpace(ProductionAndroidBanner) &&
-            !string.IsNullOrWhiteSpace(ProductionAndroidInterstitial) &&
-            !string.IsNullOrWhiteSpace(ProductionAndroidRewarded) &&
-            !ProductionAndroidAppId.Contains("3940256099942544");
+        public static string AndroidAppId => UseTestAds ? TestAndroidAppId : ProductionAndroidAppId;
+        public static string IosAppId => UseTestAds ? TestIosAppId : ProductionIosAppId;
+
+        /// <summary>True only when all four production IDs are valid and belong to the same non-test publisher.</summary>
+        public static bool IsAndroidProductionReady => AreValidProductionIds(
+            ProductionAndroidAppId, ProductionAndroidBanner, ProductionAndroidInterstitial, ProductionAndroidRewarded);
+
+        public static bool IsIosProductionReady => AreValidProductionIds(
+            ProductionIosAppId, ProductionIosBanner, ProductionIosInterstitial, ProductionIosRewarded);
+
+        public static bool AreValidProductionIds(string appId, string bannerId, string interstitialId, string rewardedId)
+        {
+            Match appMatch = AppIdPattern.Match(appId ?? string.Empty);
+            if (!appMatch.Success) return false;
+
+            string publisherId = appMatch.Groups[1].Value;
+            if (publisherId == GoogleTestPublisherId) return false;
+
+            return IsProductionAdUnit(bannerId, publisherId)
+                && IsProductionAdUnit(interstitialId, publisherId)
+                && IsProductionAdUnit(rewardedId, publisherId);
+        }
+
+        private static bool IsProductionAdUnit(string adUnitId, string expectedPublisherId)
+        {
+            Match match = AdUnitIdPattern.Match(adUnitId ?? string.Empty);
+            return match.Success
+                && match.Groups[1].Value == expectedPublisherId
+                && match.Groups[1].Value != GoogleTestPublisherId;
+        }
 
         public static string BannerUnitId
         {
@@ -91,6 +117,6 @@ namespace XOPlayable.Ads
         }
 
         private static string Pick(string production, string test)
-            => UseTestAds || string.IsNullOrEmpty(production) ? test : production;
+            => UseTestAds ? test : production;
     }
 }

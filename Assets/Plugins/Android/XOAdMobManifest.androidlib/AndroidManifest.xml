@@ -4,6 +4,6 @@
     package="vn.myg.gomukutower.admobmanifest">
   <uses-permission android:name="android.permission.INTERNET" />
   <application>
-    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" tools:replace="android:value" />
+    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-7317744469269874~3892315291" tools:replace="android:value" />
   </application>
 </manifest>

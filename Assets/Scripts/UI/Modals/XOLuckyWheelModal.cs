@@ -513,6 +513,10 @@ namespace XOPlayable.UI
             if (_wheelStatusBg != null) _wheelStatusBg.color = XOUIColors.Violet100;
             if (_wheelStatusText != null) _wheelStatusText.color = XOUIColors.Violet800;
 
+            // Wait one frame after resuming from a native Rewarded Ad Activity so Android's
+            // huge resume-frame unscaledDeltaTime never skips the spin animation.
+            yield return null;
+
             WheelPrizeSlot[] prizes = GetWheelPrizes();
             int prizeCount = prizes.Length;
             int winningIdx = UnityEngine.Random.Range(0, prizeCount);
@@ -535,7 +539,8 @@ namespace XOPlayable.UI
 
             while (elapsed < duration)
             {
-                elapsed += Time.unscaledDeltaTime;
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                elapsed += dt;
                 float t = Mathf.Clamp01(elapsed / duration);
                 // Smooth quartic ease-out (fast joyful spin -> dramatic slow suspenseful finish!)
                 float inv = 1f - t;
@@ -558,7 +563,7 @@ namespace XOPlayable.UI
                 // Springy physical clapper bounce on the ruby pointer arrow
                 if (_wheelPointerRT != null)
                 {
-                    pointerKick = Mathf.Max(0f, pointerKick - Time.unscaledDeltaTime * 7.5f);
+                    pointerKick = Mathf.Max(0f, pointerKick - dt * 7.5f);
                     float clackAngle = -Mathf.Sin(pointerKick * Mathf.PI) * 24f;
                     _wheelPointerRT.localRotation = Quaternion.Euler(0f, 0f, clackAngle);
                 }
@@ -585,7 +590,7 @@ namespace XOPlayable.UI
                 float popT = 0f;
                 while (popT < 0.34f)
                 {
-                    popT += Time.unscaledDeltaTime;
+                    popT += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                     float s = 1f + Mathf.Sin(Mathf.Clamp01(popT / 0.34f) * Mathf.PI) * 0.32f;
                     winSlice.localScale = Vector3.one * s;
                     yield return null;

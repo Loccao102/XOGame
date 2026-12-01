@@ -17,6 +17,14 @@ namespace XOPlayable.Ads
         void TryShowInterstitial(string placement, Action onClosed);
     }
 
+    /// <summary>Rewarded video contract implemented by Google AdMob in XOPlayable.Mobile.</summary>
+    public interface IXORewardedProvider
+    {
+        bool IsReady { get; }
+        /// <summary>Shows a rewarded ad. Returns false (and starts loading) when no ad is ready.</summary>
+        bool TryShow(Action onRewarded, Action onSkipped);
+    }
+
     /// <summary>In-app purchase contract implemented by Unity IAP in XOPlayable.Mobile.</summary>
     public interface IXOIapProvider
     {
@@ -46,6 +54,9 @@ namespace XOPlayable.Ads
     {
         public static IXOHapticsProvider Haptics { get; set; }
         public static IXOBannerAndInterstitialProvider BannerAndInterstitial { get; set; }
+        public static IXORewardedProvider Rewarded { get; set; }
+        /// <summary>True when the player owns Remove Ads (banner and interstitial are suppressed, rewarded stays).</summary>
+        public static bool AdsRemoved { get; set; }
         public static IXOIapProvider Iap { get; set; }
         public static IXOAnalyticsProvider Analytics { get; set; }
         public static IXOPrivacyProvider Privacy { get; set; }

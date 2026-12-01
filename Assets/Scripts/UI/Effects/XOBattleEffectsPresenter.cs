@@ -27,18 +27,12 @@ namespace XOPlayable.UI
         private bool _isShaking;
         private readonly Vector3[] _corners = new Vector3[4];
 
-        public GameObject BotChatBubbleObj { get; private set; }
-        private Text _botChatText;
-        private Coroutine _botChatCoroutine;
-
         private readonly List<GameObject> _activeTransientFx = new List<GameObject>();
         private Func<CaroRelicType, RectTransform> _getRelicChipRT;
         private Func<RectTransform> _getCoinChipRT;
         private Coroutine _hitStopCoroutine;
         private GameObject _activeTopBannerObj;
         private Coroutine _activeTopBannerCoroutine;
-        private CanvasGroup _botChatCanvasGroup;
-        private Image _botChatAccentImg;
 
         public XOBattleEffectsPresenter(
             MonoBehaviour host,
@@ -81,64 +75,6 @@ namespace XOPlayable.UI
                 strikeObj.AddComponent<LayoutElement>().ignoreLayout = true;
                 strikeObj.SetActive(false);
             }
-
-            if (BotChatBubbleObj == null && _fxOverlayRT != null)
-            {
-                BotChatBubbleObj = XOUIBuilder.CreateUIObject("BotChatBubble", _fxOverlayRT);
-                RectTransform bRT = BotChatBubbleObj.GetComponent<RectTransform>();
-                bRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-                bRT.anchoredPosition = new Vector2(0f, -158f);
-                bRT.sizeDelta = new Vector2(960f, 84f);
-
-                _botChatCanvasGroup = BotChatBubbleObj.AddComponent<CanvasGroup>();
-                _botChatCanvasGroup.blocksRaycasts = false;
-                _botChatCanvasGroup.interactable = false;
-
-                Image borderBg = BotChatBubbleObj.AddComponent<Image>();
-                borderBg.sprite = XOProceduralAssets.ModalCardSprite;
-                borderBg.type = Image.Type.Sliced;
-                borderBg.color = XOProceduralAssets.WithAlpha(XOUIColors.Slate600, 0.94f);
-                borderBg.raycastTarget = false;
-
-                Shadow cardShadow = BotChatBubbleObj.AddComponent<Shadow>();
-                cardShadow.effectColor = new Color(0.05f, 0.08f, 0.16f, 0.24f);
-                cardShadow.effectDistance = new Vector2(0f, -4f);
-
-                GameObject innerObj = XOUIBuilder.CreateUIObject("InnerCard", bRT);
-                RectTransform innerRT = innerObj.GetComponent<RectTransform>();
-                innerRT.anchorMin = Vector2.zero;
-                innerRT.anchorMax = Vector2.one;
-                innerRT.offsetMin = new Vector2(3f, 3f);
-                innerRT.offsetMax = new Vector2(-3f, -3f);
-
-                Image innerBg = innerObj.AddComponent<Image>();
-                innerBg.sprite = XOProceduralAssets.ModalCardSprite;
-                innerBg.type = Image.Type.Sliced;
-                innerBg.color = new Color(0.995f, 0.992f, 0.98f, 0.99f);
-                innerBg.raycastTarget = false;
-
-                GameObject barObj = XOUIBuilder.CreateUIObject("AccentBar", innerRT);
-                RectTransform barRT = barObj.GetComponent<RectTransform>();
-                barRT.anchorMin = new Vector2(0f, 0f);
-                barRT.anchorMax = new Vector2(0f, 1f);
-                barRT.offsetMin = new Vector2(12f, 14f);
-                barRT.offsetMax = new Vector2(20f, -14f);
-                _botChatAccentImg = barObj.AddComponent<Image>();
-                _botChatAccentImg.color = XOProceduralAssets.ColCoral;
-                _botChatAccentImg.raycastTarget = false;
-
-                _botChatText = XOUIBuilder.CreateText(innerRT, _font, "", 38, FontStyle.Normal, TextAnchor.MiddleLeft);
-                _botChatText.color = XOProceduralAssets.ColInk;
-                _botChatText.supportRichText = true;
-                _botChatText.resizeTextForBestFit = true;
-                _botChatText.resizeTextMinSize = 26;
-                _botChatText.resizeTextMaxSize = 38;
-                _botChatText.horizontalOverflow = HorizontalWrapMode.Wrap;
-                _botChatText.verticalOverflow = VerticalWrapMode.Truncate;
-                _botChatText.rectTransform.offsetMin = new Vector2(36f, 6f);
-                _botChatText.rectTransform.offsetMax = new Vector2(-22f, -6f);
-                BotChatBubbleObj.SetActive(false);
-            }
         }
 
         public void HideWinStrikeLine()
@@ -146,10 +82,7 @@ namespace XOPlayable.UI
             if (_winStrikeLineImg != null) _winStrikeLineImg.gameObject.SetActive(false);
         }
 
-        public void HideBotChatBubble()
-        {
-            if (BotChatBubbleObj != null) BotChatBubbleObj.SetActive(false);
-        }
+        public void HideBotChatBubble() { }
 
         /// <summary>Clears any transient confetti/banners/particles and stops active effect coroutines cleanly.</summary>
         public void ClearTransientEffects()
@@ -165,12 +98,6 @@ namespace XOPlayable.UI
                 _activeTopBannerCoroutine = null;
             }
             _activeTopBannerObj = null;
-            if (_botChatCoroutine != null)
-            {
-                _host.StopCoroutine(_botChatCoroutine);
-                _botChatCoroutine = null;
-            }
-            HideBotChatBubble();
             Time.timeScale = 1f;
             HideWinStrikeLine();
             for (int i = _activeTransientFx.Count - 1; i >= 0; i--)
@@ -251,70 +178,6 @@ namespace XOPlayable.UI
                 case -1: return (_corners[0] + _corners[3]) * 0.5f;
                 default: return (_corners[0] + _corners[2]) * 0.5f;
             }
-        }
-
-        /// <summary>Displays a timed AI/Boss speech bubble cleanly outside the playable board.</summary>
-        public void ShowBotReactionBubble(string message)
-        {
-            if (BotChatBubbleObj == null || _botChatText == null || _fxOverlayRT == null || string.IsNullOrEmpty(message)) return;
-
-            string formatted = message;
-            if (message.IndexOf('<') < 0)
-            {
-                int sep = message.IndexOf(": ", StringComparison.Ordinal);
-                if (sep > 0 && sep + 2 < message.Length)
-                {
-                    formatted = $"<color=#BE123C>{message.Substring(0, sep + 1)}</color> {message.Substring(sep + 2)}";
-                }
-            }
-            _botChatText.text = formatted;
-            if (_botChatAccentImg != null) _botChatAccentImg.color = XOProceduralAssets.ColCoral;
-            if (_botChatCanvasGroup != null) _botChatCanvasGroup.alpha = 1f;
-
-            BotChatBubbleObj.transform.SetAsLastSibling();
-            BotChatBubbleObj.SetActive(true);
-            RectTransform bRT = BotChatBubbleObj.GetComponent<RectTransform>();
-            float s = GetBoardScale();
-            bRT.SetAnchor(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-            bRT.localScale = new Vector3(s, s, 1f);
-
-            float halfH = _fxOverlayRT.rect.height * 0.5f;
-            bool isLandscape = IsLandscapeOverlay();
-            if (_botChatText != null)
-            {
-                int chatFont = isLandscape ? 26 : 38;
-                _botChatText.fontSize = chatFont;
-                _botChatText.resizeTextMinSize = isLandscape ? 19 : 26;
-                _botChatText.resizeTextMaxSize = chatFont;
-            }
-            if (isLandscape)
-            {
-                bRT.sizeDelta = new Vector2(780f, 84f);
-                float halfScaledH = 84f * 0.5f * s;
-                if (_boardOuterFrameRT != null && _boardOuterFrameRT.parent != null)
-                {
-                    Vector3 localPos = _fxOverlayRT.InverseTransformPoint(_boardOuterFrameRT.parent.TransformPoint(new Vector3(475f, -492f, 0f)));
-                    localPos.y = Mathf.Clamp(localPos.y, -halfH + halfScaledH + 10f, halfH - halfScaledH - 10f);
-                    bRT.anchoredPosition = new Vector2(localPos.x, localPos.y);
-                }
-                else
-                {
-                    bRT.anchoredPosition = new Vector2(_fxOverlayRT.rect.width * 0.24f, -halfH + halfScaledH + 14f);
-                }
-            }
-            else
-            {
-                bRT.sizeDelta = new Vector2(1052f, 108f);
-                Vector3 localBot = _fxOverlayRT.InverseTransformPoint(BoardAnchorWorld(-1));
-                float halfScaledH = 108f * 0.5f * s;
-                float targetY = localBot.y - halfScaledH - 14f * s;
-                float minY = -halfH + halfScaledH + 14f;
-                bRT.anchoredPosition = new Vector2(localBot.x, Mathf.Max(targetY, minY));
-            }
-
-            _playSfx?.Invoke("bot_chat");
-            if (_botChatCoroutine != null) _host.StopCoroutine(_botChatCoroutine);
-            _botChatCoroutine = _host.StartCoroutine(AnimateAndHideBubbleRoutine(bRT, bRT.localScale, 3.6f));
         }
 
         /// <summary>Spawns an animated high-contrast callout banner cleanly above the board without covering playable cells.</summary>
@@ -1201,39 +1064,6 @@ namespace XOPlayable.UI
                 yield return null;
             }
             if (lineRT != null) lineRT.sizeDelta = new Vector2(targetDist, thickness);
-        }
-
-        private IEnumerator AnimateAndHideBubbleRoutine(RectTransform bRT, Vector3 targetScale, float delay)
-        {
-            if (bRT != null)
-            {
-                float popElapsed = 0f;
-                const float popDur = 0.20f;
-                while (popElapsed < popDur && bRT != null)
-                {
-                    popElapsed += Time.unscaledDeltaTime;
-                    float k = Mathf.Clamp01(popElapsed / popDur);
-                    bRT.localScale = Vector3.LerpUnclamped(targetScale * 0.86f, targetScale, EaseOutBack(k));
-                    if (_botChatCanvasGroup != null) _botChatCanvasGroup.alpha = k;
-                    yield return null;
-                }
-                if (bRT != null) bRT.localScale = targetScale;
-                if (_botChatCanvasGroup != null) _botChatCanvasGroup.alpha = 1f;
-            }
-            yield return new WaitForSeconds(delay);
-
-            float fadeElapsed = 0f;
-            const float fadeDur = 0.24f;
-            while (fadeElapsed < fadeDur && bRT != null && BotChatBubbleObj != null && BotChatBubbleObj.activeSelf)
-            {
-                fadeElapsed += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(fadeElapsed / fadeDur);
-                if (_botChatCanvasGroup != null) _botChatCanvasGroup.alpha = 1f - k;
-                yield return null;
-            }
-            HideBotChatBubble();
-            if (_botChatCanvasGroup != null) _botChatCanvasGroup.alpha = 1f;
-            _botChatCoroutine = null;
         }
 
         private IEnumerator ShakeBoardRoutine(float duration, float magnitude)

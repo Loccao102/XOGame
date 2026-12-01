@@ -19,6 +19,9 @@ namespace XOPlayable.Mobile
 
             ConfigureSmartOrientation();
             XOMobileServices.Haptics = new XOMobileNativeHaptics();
+#if XO_ADMOB
+            XOAdMobService.Create();
+#endif
 #endif
         }
 

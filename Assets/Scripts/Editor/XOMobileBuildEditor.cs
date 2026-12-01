@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build;
@@ -8,6 +9,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.Callbacks;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using XOPlayable.Ads;
 
 namespace XOPlayable.EditorTools
 {
@@ -130,6 +132,7 @@ namespace XOPlayable.EditorTools
             PlayerSettings.iOS.requiresFullScreen = true;
 
             GenerateAndAssignAppIcon();
+            ApplyAdMobSettings();
             AssetDatabase.SaveAssets();
 
             if (interactive)
@@ -144,8 +147,83 @@ namespace XOPlayable.EditorTools
             }
         }
 
+        /// <summary>Writes the AdMob App IDs from XOAdMobConfig into both the plugin settings asset and an Android manifest library so APPLICATION_ID is guaranteed in every APK/AAB.</summary>
+        private static void ApplyAdMobSettings()
+        {
+            WriteAndroidAdMobManifestLib(XOAdMobConfig.AndroidAppId);
+
+            Type settingsType = null;
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                settingsType = asm.GetType("GoogleMobileAds.Editor.GoogleMobileAdsSettings");
+                if (settingsType != null) break;
+            }
+            if (settingsType == null)
+            {
+                Debug.LogWarning("[XO Mobile] Google Mobile Ads package not found; AdMob App ID not applied.");
+                return;
+            }
+
+            MethodInfo load = settingsType.GetMethod("LoadInstance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            UnityEngine.Object instance = load != null ? load.Invoke(null, null) as UnityEngine.Object : null;
+            if (instance == null) return;
+
+            var so = new SerializedObject(instance);
+            SetStringProp(so, "adMobAndroidAppId", XOAdMobConfig.AndroidAppId);
+            SetStringProp(so, "adMobIOSAppId", XOAdMobConfig.IosAppId);
+            SerializedProperty tracking = so.FindProperty("userTrackingUsageDescription");
+            if (tracking != null && string.IsNullOrEmpty(tracking.stringValue))
+                tracking.stringValue = "Used to deliver relevant ads and support free updates in Gomoku Tower.";
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(instance);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[XO Mobile] AdMob App IDs applied (testAds={XOAdMobConfig.UseTestAds}) Android={XOAdMobConfig.AndroidAppId}");
+        }
+
+        private static void WriteAndroidAdMobManifestLib(string androidAppId)
+        {
+            if (string.IsNullOrWhiteSpace(androidAppId)) return;
+            const string libDir = "Assets/Plugins/Android/XOAdMobManifest.androidlib";
+            if (!Directory.Exists(libDir)) Directory.CreateDirectory(libDir);
+
+            string propsPath = Path.Combine(libDir, "project.properties");
+            const string propsContent = "target=android-31\nandroid.library=true\n";
+            if (!File.Exists(propsPath) || File.ReadAllText(propsPath) != propsContent)
+                File.WriteAllText(propsPath, propsContent);
+
+            string escapedId = System.Security.SecurityElement.Escape(androidAppId.Trim()) ?? androidAppId.Trim();
+            string manifestPath = Path.Combine(libDir, "AndroidManifest.xml");
+            string manifestContent =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+                "    xmlns:tools=\"http://schemas.android.com/tools\"\n" +
+                "    package=\"vn.myg.gomukutower.admobmanifest\">\n" +
+                "  <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "  <application>\n" +
+                $"    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"{escapedId}\" tools:replace=\"android:value\" />\n" +
+                "  </application>\n" +
+                "</manifest>\n";
+            if (!File.Exists(manifestPath) || File.ReadAllText(manifestPath) != manifestContent)
+            {
+                File.WriteAllText(manifestPath, manifestContent);
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            }
+        }
+
+        private static void SetStringProp(SerializedObject so, string name, string value)
+        {
+            SerializedProperty p = so.FindProperty(name);
+            if (p != null) p.stringValue = value;
+        }
+
         private static bool BuildAndroid(bool buildAppBundle, bool interactive)
         {
+            if (!XOAdMobConfig.UseTestAds && !XOAdMobConfig.IsAndroidProductionReady)
+            {
+                Debug.LogError("[XO Mobile] XOAdMobConfig.UseTestAds is FALSE, but one or more ProductionAndroid* AdMob IDs are missing or still using Google sample IDs. Fill XOAdMobConfig.cs before building release.");
+                return false;
+            }
+
             ConfigureMobileSettings(interactive: false);
             if (interactive) EditorSceneManager.SaveOpenScenes();
 
@@ -153,7 +231,7 @@ namespace XOPlayable.EditorTools
             if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
             EditorUserBuildSettings.buildAppBundle = buildAppBundle;
-            ApplyOptionalAndroidKeystore();
+            ApplyOptionalAndroidKeystore(preferLocalReleaseKeystore: buildAppBundle);
 
             string outFile = Path.Combine(outDir, buildAppBundle ? "GomokuTower.aab" : "GomokuTower.apk");
             string scenePath = ResolveMainScenePath();
@@ -171,7 +249,15 @@ namespace XOPlayable.EditorTools
             if (report.summary.result == BuildResult.Succeeded)
             {
                 long bytes = File.Exists(outFile) ? new FileInfo(outFile).Length : 0;
-                Debug.Log($"[XO Mobile] Android build succeeded: {Path.GetFullPath(outFile)} ({bytes / (1024f * 1024f):F2} MB)");
+                Debug.Log($"[XO Mobile] Android build succeeded: {Path.GetFullPath(outFile)} ({bytes / (1024f * 1024f):F2} MB) [testAds={XOAdMobConfig.UseTestAds}, customKeystore={PlayerSettings.Android.useCustomKeystore}]");
+                if (buildAppBundle && File.Exists(outFile))
+                {
+                    string handoffBuildDir = Path.Combine("Builds", "Handoff", "GomokuTower", "Build");
+                    if (!Directory.Exists(handoffBuildDir)) Directory.CreateDirectory(handoffBuildDir);
+                    string handoffAab = Path.Combine(handoffBuildDir, $"GomokuTower_v{AppVersion}.aab");
+                    File.Copy(outFile, handoffAab, overwrite: true);
+                    Debug.Log($"[XO Mobile] Synced release handoff AAB: {Path.GetFullPath(handoffAab)}");
+                }
                 if (interactive) EditorUtility.RevealInFinder(outFile);
                 return true;
             }
@@ -210,12 +296,39 @@ namespace XOPlayable.EditorTools
             return false;
         }
 
-        private static void ApplyOptionalAndroidKeystore()
+        private static void ApplyOptionalAndroidKeystore(bool preferLocalReleaseKeystore)
         {
             string ksPath = Environment.GetEnvironmentVariable("XO_ANDROID_KEYSTORE_PATH");
             string ksPass = Environment.GetEnvironmentVariable("XO_ANDROID_KEYSTORE_PASS");
             string aliasName = Environment.GetEnvironmentVariable("XO_ANDROID_KEYALIAS_NAME");
             string aliasPass = Environment.GetEnvironmentVariable("XO_ANDROID_KEYALIAS_PASS");
+
+            if (string.IsNullOrEmpty(ksPath) && preferLocalReleaseKeystore)
+            {
+                string localEnvPath = Path.GetFullPath(Path.Combine("Keystores", "keystore.env"));
+                if (File.Exists(localEnvPath))
+                {
+                    foreach (string rawLine in File.ReadAllLines(localEnvPath))
+                    {
+                        string line = rawLine.Trim();
+                        if (string.IsNullOrEmpty(line) || line.StartsWith("#")) continue;
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string key = line.Substring(0, eq).Trim();
+                        string val = line.Substring(eq + 1).Trim();
+                        switch (key)
+                        {
+                            case "XO_ANDROID_KEYSTORE_PATH": ksPath = val; break;
+                            case "XO_ANDROID_KEYSTORE_PASS": ksPass = val; break;
+                            case "XO_ANDROID_KEYALIAS_NAME": aliasName = val; break;
+                            case "XO_ANDROID_KEYALIAS_PASS": aliasPass = val; break;
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ksPath) && !Path.IsPathRooted(ksPath))
+                ksPath = Path.GetFullPath(ksPath);
 
             if (!string.IsNullOrEmpty(ksPath) && File.Exists(ksPath))
             {
@@ -224,6 +337,7 @@ namespace XOPlayable.EditorTools
                 PlayerSettings.Android.keystorePass = ksPass ?? "";
                 PlayerSettings.Android.keyaliasName = aliasName ?? "";
                 PlayerSettings.Android.keyaliasPass = !string.IsNullOrEmpty(aliasPass) ? aliasPass : (ksPass ?? "");
+                Debug.Log($"[XO Mobile] Using Android release keystore: {ksPath} (alias={aliasName})");
             }
             else
             {

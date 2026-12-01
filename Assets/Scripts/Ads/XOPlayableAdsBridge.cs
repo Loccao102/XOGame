@@ -63,8 +63,20 @@ namespace XOPlayable.Ads
         private Action _currentOnSkipped;
         private Coroutine _adCoroutine;
 
-        public bool IsShowingAd => _isShowingAd;
+        public bool IsShowingAd => _isShowingAd || _externalAdShowing;
         public RectTransform AdCardRT { get; private set; }
+
+        private bool _externalAdShowing;
+
+        /// <summary>Raised when an ad could not be shown (not ready / no fill). Listener shows a friendly toast.</summary>
+        public event Action<string> AdNotice;
+
+        /// <summary>Marks a native full-screen ad (AdMob) as showing so timers, Back button and audio pause correctly.</summary>
+        public void SetExternalAdShowing(bool showing)
+        {
+            _externalAdShowing = showing;
+            ApplyHostLifecycleState();
+        }
 
         public int TotalRewardedAdsWatched
         {
@@ -513,7 +525,22 @@ namespace XOPlayable.Ads
 
         public void ShowRewardedAd(string rewardTitle, Action onRewarded, Action onSkipped = null)
         {
-            if (_isShowingAd) return;
+            if (IsShowingAd) return;
+
+            if (XOMobileServices.Rewarded != null)
+            {
+                bool started = XOMobileServices.Rewarded.TryShow(() =>
+                {
+                    TotalRewardedAdsWatched++;
+                    onRewarded?.Invoke();
+                }, onSkipped);
+                if (!started)
+                {
+                    AdNotice?.Invoke("Ad is not ready yet. Please try again in a moment.");
+                    onSkipped?.Invoke();
+                }
+                return;
+            }
 
             if (CustomRewardedAdProvider != null)
             {

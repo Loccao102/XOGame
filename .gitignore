@@ -56,3 +56,10 @@ Tools/EngineTests/obj/
 TestResults/*.log
 .utmp/
 
+# Android release signing secrets & standalone binaries (NEVER commit!)
+/[Kk]eystores/
+*.keystore
+*.jks
+*.aab
+*.apk
+

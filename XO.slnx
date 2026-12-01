@@ -3,7 +3,7 @@
   <Project Path="XOPlayable.Core.csproj" />
   <Project Path="XOPlayable.Visuals.csproj" />
   <Project Path="XOPlayable.Editor.csproj" />
-  <Project Path="XOPlayable.Ads.csproj" />
   <Project Path="XOPlayable.Mobile.csproj" />
+  <Project Path="XOPlayable.Ads.csproj" />
   <Project Path="XOPlayable.Tests.Editor.csproj" />
 </Solution>

@@ -144,6 +144,7 @@ namespace XOPlayable.UI
             _store = new XOGameStateStore();
             _store.ShowTower2 = enableTower2Preview;
             _store.OnEconomyChanged += RefreshHeaderAndProgressionUI;
+            XOMobileServices.AdsRemoved = _store.RemoveAdsOwned;
 
             _audio = new XOAudioManager();
             _audio.Initialize(gameObject, enableAmbientBgm);
@@ -172,6 +173,7 @@ namespace XOPlayable.UI
             if (_adsBridge != null)
             {
                 _adsBridge.OnAudioResumed += HandleAudioResumed;
+                _adsBridge.AdNotice += HandleAdNotice;
             }
         }
 
@@ -184,7 +186,48 @@ namespace XOPlayable.UI
             if (_adsBridge != null)
             {
                 _adsBridge.OnAudioResumed -= HandleAudioResumed;
+                _adsBridge.AdNotice -= HandleAdNotice;
             }
+        }
+
+        private void HandleAdNotice(string message)
+            => _effects?.SpawnTacticalCalloutBanner("Ad not ready", message, XOUIColors.Slate700);
+
+        /// <summary>Banner is shown on Lobby and Battle, except Puzzle (ad-free) or when Remove Ads is owned.</summary>
+        private void RefreshBannerVisibility()
+        {
+            IXOBannerAndInterstitialProvider provider = XOMobileServices.BannerAndInterstitial;
+            if (provider == null) return;
+            bool puzzleBattle = CurrentScreen == ScreenState.Battle && currentGameMode == GameMode.PuzzleStage;
+            if (XOMobileServices.AdsRemoved || puzzleBattle) provider.HideBanner();
+            else provider.ShowBanner();
+        }
+
+        /// <summary>Runs <paramref name="next"/> after an optional post-match interstitial (Classic modes only).</summary>
+        private void RunAfterInterstitial(Action next)
+        {
+            bool classic = currentGameMode == GameMode.VsAI || currentGameMode == GameMode.TwoPlayerLocal;
+            IXOBannerAndInterstitialProvider provider = XOMobileServices.BannerAndInterstitial;
+            if (!classic || XOMobileServices.AdsRemoved || provider == null)
+            {
+                next?.Invoke();
+                return;
+            }
+            provider.TryShowInterstitial("post_match", next);
+        }
+
+        private void PlayAgainOrNext()
+        {
+            bool isTowerAny = currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2;
+            if (isTowerAny && _engine.State == MatchState.XWon)
+                StartNextTowerFloor();
+            else if (isTowerAny && !XORoguelikeRunManager.IsRunActive)
+            {
+                XORoguelikeRunManager.StartNewRun();
+                StartTowerMatch(1);
+            }
+            else
+                StartNewMatch(currentBoardSize);
         }
 
         private void HandleAudioResumed() => _audio?.OnAudioContextResumed(forceRestart: true);
@@ -551,20 +594,8 @@ namespace XOPlayable.UI
                 PlaySfx,
                 onConfirmReviveWithAd: () => _skills.OnConfirmReviveWithAd(),
                 onDeclineRevive: () => { _store.ScoreO++; _outcomes.ProcessPlayerDefeatConsequences(); },
-                onPlayAgainOrNext: () =>
-                {
-                    bool isTowerAny = currentGameMode == GameMode.TowerClimb || currentGameMode == GameMode.Tower2;
-                    if (isTowerAny && _engine.State == MatchState.XWon)
-                        StartNextTowerFloor();
-                    else if (isTowerAny && !XORoguelikeRunManager.IsRunActive)
-                    {
-                        XORoguelikeRunManager.StartNewRun();
-                        StartTowerMatch(1);
-                    }
-                    else
-                        StartNewMatch(currentBoardSize);
-                },
-                onReturnToLobby: ReturnToLobby,
+                onPlayAgainOrNext: () => RunAfterInterstitial(PlayAgainOrNext),
+                onReturnToLobby: () => RunAfterInterstitial(ReturnToLobby),
                 onOpenCaravanDraft: OpenCaravanShopAfterFloor,
                 onEconomyUpdated: RefreshHeaderAndProgressionUI);
             _resultModals.Build(canvasTransform);
@@ -675,6 +706,7 @@ namespace XOPlayable.UI
             _battle?.ClosePowersDrawer();
             RefreshHeaderAndProgressionUI();
             _layout?.UpdateLayout(CurrentScreen, DebugScreenSizeOverride ?? Vector2Int.zero, currentBoardSize, force: true);
+            RefreshBannerVisibility();
         }
 
         public void ReturnToLobby()

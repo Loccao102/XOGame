@@ -66,7 +66,6 @@ namespace XOPlayable.UI
                         _battle.RefreshAllCells(animateLastMove: false);
                         _battle.RefreshBottomActionBadges();
                         _battle.StatusBannerText.text = $"BOOM! Destroyed Opponent's {targetLabel} piece! Still your turn.";
-                        TriggerBotSkillReaction(mode);
                     }
                     else
                     {
@@ -88,7 +87,6 @@ namespace XOPlayable.UI
                         _battle.RefreshAllCells(animateLastMove: false);
                         _battle.RefreshBottomActionBadges();
                         _battle.StatusBannerText.text = "Tile frozen for 3 turns! Nobody can place on it.";
-                        TriggerBotSkillReaction(mode);
                     }
                     else
                     {
@@ -120,7 +118,6 @@ namespace XOPlayable.UI
                             return true;
                         }
                         _battle.StatusBannerText.text = $"SWAPPED! Converted Opponent's {targetLabel} into {ownerLabel}! Still your turn.";
-                        TriggerBotSkillReaction(mode);
                     }
                     else
                     {
@@ -435,15 +432,6 @@ namespace XOPlayable.UI
                 for (int c = 0; c < _engine.BoardSize; c++)
                     if (_engine.Board[r, c] == targetOpponent) return true;
             return false;
-        }
-
-        private void TriggerBotSkillReaction(GameMode mode)
-        {
-            if (mode == GameMode.VsAI)
-            {
-                XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                _effects.ShowBotReactionBubble($"{bot.botName}: \"{bot.PickRandom(bot.onPlayerSkillUsedLines)}\"");
-            }
         }
     }
 }

@@ -169,12 +169,7 @@ namespace XOPlayable.UI
 
         private void ShowMatchOpeningBubble(GameMode mode)
         {
-            if (mode == GameMode.VsAI)
-            {
-                XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                _effects.ShowBotReactionBubble($"{bot.botName}: \"{bot.PickRandom(bot.greetingLines)}\"");
-            }
-            else if (mode == GameMode.TowerClimb || mode == GameMode.Tower2)
+            if (mode == GameMode.TowerClimb || mode == GameMode.Tower2)
             {
                 TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
                 string prefix = mode == GameMode.Tower2 ? $"T2 FLOOR {blind.floorNumber} ({XORoguelikeRunManager.BossMaxHp} HP)" : $"FLOOR {blind.floorNumber}";
@@ -183,7 +178,6 @@ namespace XOPlayable.UI
                     mode == GameMode.Tower2 ? $"{blind.blindName} · Form 5 or Shapes (+/×/2×2) to deal DMG!" : blind.blindName,
                     XOProceduralAssets.IconCrown,
                     blind.mapAccentColor.ToUnityColor());
-                _effects.ShowBotReactionBubble($"{blind.bossName}: \"Floor {blind.floorNumber}: {blind.blindName}! Prepare yourself!\"");
                 if (XORoguelikeRunManager.DisabledRelicThisMatch.HasValue)
                 {
                     CaroRelic disabled = XORoguelikeRunManager.GetRelicData(XORoguelikeRunManager.DisabledRelicThisMatch.Value);
@@ -194,10 +188,6 @@ namespace XOPlayable.UI
                 {
                     _effects.SpawnTacticalCalloutBanner("BLOOD PACT!", "Both sides win at 4-in-a-row · +100% Floor Coins!", XOUIColors.Red600);
                 }
-            }
-            else
-            {
-                _effects.HideBotChatBubble();
             }
         }
 
@@ -571,11 +561,6 @@ namespace XOPlayable.UI
                         _effects.SpawnCoinShower(r, c, 5);
                         _effects.SpawnTacticalCalloutBanner("GOLD TILE CLAIMED!", $"+{goldGain} Bonus Coins!", XOUIColors.Amber600);
                     }
-                    else if (mode == GameMode.VsAI)
-                    {
-                        XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                        _effects.ShowBotReactionBubble($"{bot.botName}: \"Haha! Snagged the Gold Tile before you!\"");
-                    }
                     break;
 
                 case SpecialTileType.ExtraTurnLightning:
@@ -635,26 +620,6 @@ namespace XOPlayable.UI
                     ? $"+{result.CalloutBonusCoins} Tactical Bonus Coins!"
                     : (result.GrantedExtraTurn ? $"Bonus turn granted! Place 1 more {pieceSym} right now!" : "Relic effect triggered!");
                 _effects.SpawnTacticalCalloutBanner(result.TacticalCallout, subText, XOUIColors.Green600);
-                if (mode == GameMode.VsAI)
-                {
-                    XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                    _effects.ShowBotReactionBubble($"{bot.botName}: \"{bot.PickRandom(bot.onPlayerGoodMoveLines)}\"");
-                }
-                else if (mode == GameMode.TowerClimb)
-                {
-                    TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
-                    _effects.ShowBotReactionBubble($"{blind.bossName}: \"Impressive move! But can you conquer the floor?\"");
-                }
-            }
-            else if (mode == GameMode.VsAI)
-            {
-                XOBotProfile bot = XOProgressionSystem.GetActiveBot();
-                _effects.ShowBotReactionBubble($"{bot.botName}: \"{bot.PickRandom(bot.onBotThreatLines)}\"");
-            }
-            else if (mode == GameMode.TowerClimb)
-            {
-                TowerFloorBlind blind = XORoguelikeRunManager.GetActiveBlind();
-                _effects.ShowBotReactionBubble($"{blind.bossName}: \"Feel the power of Floor {blind.floorNumber}!\"");
             }
         }
 
@@ -855,7 +820,6 @@ namespace XOPlayable.UI
                         _effects.SpawnIcicleSlam(frozenCell.x, frozenCell.y);
                         _battle.RefreshAllCells(animateLastMove: false);
                         _effects.SpawnTacticalCalloutBanner($"{activeBot.botName.ToUpper()} COUNTER!", "Bot FROZE your open square for 3 turns!", XOUIColors.Sky600);
-                        _effects.ShowBotReactionBubble($"{activeBot.botName}: \"{activeBot.PickRandom(activeBot.onBotCounterSkillLines)}\"");
                         yield return new WaitForSeconds(0.45f);
                     }
                 }
@@ -911,12 +875,28 @@ namespace XOPlayable.UI
                         {
                             _audio.PlaySfx("bot_chat");
                             _battle.RefreshAllCells(animateLastMove: false);
-                            string intentWarn = _engine.PendingBossIntentType == BossIntentType.FreezeCell
-                                ? "Boss aims Frost Staff at the glowing square! Occupy it to counter!"
-                                : (_engine.PendingBossIntentType == BossIntentType.FlameBomb
-                                    ? "Boss locks Flame Blade onto your X stone! Win before it detonates!"
-                                    : "Boss aims Thorn Rock at the marked square! Occupy it to counter!");
-                            _effects.ShowBotReactionBubble($"{blind.bossName}: \"{intentWarn}\"");
+                            string intentTitle;
+                            string intentWarn;
+                            Color intentColor;
+                            if (_engine.PendingBossIntentType == BossIntentType.FreezeCell)
+                            {
+                                intentTitle = $"{blind.bossName.ToUpper()} · FROST STAFF";
+                                intentWarn = "Aiming at the glowing square! Occupy it to counter!";
+                                intentColor = XOUIColors.Sky600;
+                            }
+                            else if (_engine.PendingBossIntentType == BossIntentType.FlameBomb)
+                            {
+                                intentTitle = $"{blind.bossName.ToUpper()} · FLAME BLADE";
+                                intentWarn = "Locked onto your X stone! Win before it detonates!";
+                                intentColor = XOUIColors.Red600;
+                            }
+                            else
+                            {
+                                intentTitle = $"{blind.bossName.ToUpper()} · THORN ROCK";
+                                intentWarn = "Aiming at the marked square! Occupy it to counter!";
+                                intentColor = XOUIColors.Amber600;
+                            }
+                            _effects.SpawnTacticalCalloutBanner(intentTitle, intentWarn, intentColor);
                         }
                     }
                 }

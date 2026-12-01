@@ -64,6 +64,10 @@ dotnet run --project Tools/QARunner/QARunner.csproj -p:UnityManagedDir="<Unity>/
 
 See [PLAYABLE_RELEASE_CHECKLIST.md](PLAYABLE_RELEASE_CHECKLIST.md) for standalone CTA configuration (`standalonePlayableOnly = true`), mute-on-blur verification, Brotli size budget (`<= 5 MB`), Puzzle Gate (`10x10` & `15x15`), and GitHub Secrets (`UNITY_LICENSE`) setup for GameCI EditMode + GitHub Pages / Releases.
 
+## Android Release Handoff
+
+Use **XO Mobile > 3. Build Android APK** for a release-signed APK and **XO Mobile > 4. Build Android AAB Release** for the Google Play upload bundle. Both versioned artifacts include ARMv7 (32-bit) and ARM64 (64-bit) support for Android devices. They are copied to `Builds/Handoff/GomokuTower/Build`; upload the AAB to Play Console and use the APK for direct installation / QA. The handoff folder also contains store listing copy, technical notes, and store assets. Keep `Keystores/` and its credentials private and out of source control. Android 7.1 (API 25) is the minimum OS version. Unity 6's x86_64 architecture option targets deprecated Magic Leap support, so it is not included in this Android build.
+
 ## 🗺️ Roadmap
 
 See [ROADMAP.md](ROADMAP.md).

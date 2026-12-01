@@ -111,7 +111,8 @@ namespace XOPlayable.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.targetArchitectures =
+                AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)25;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 
@@ -140,7 +141,7 @@ namespace XOPlayable.EditorTools
                 EditorUtility.DisplayDialog(
                     "Mobile Settings Configured",
                     $"Configured Android & iOS settings for {AppDisplayName} ({BundleId}).\n" +
-                    "- Android: IL2CPP, ARM64, Min SDK 25, Target Auto\n" +
+                    "- Android: IL2CPP, ARMv7 + ARM64, Min SDK 25, Target Auto\n" +
                     "- iOS: IL2CPP, iOS 15.0+, iPhone & iPad\n" +
                     $"- App Icon: {AppIconPath}",
                     "OK");
@@ -187,6 +188,22 @@ namespace XOPlayable.EditorTools
             if (!Directory.Exists(androidPluginDir)) Directory.CreateDirectory(androidPluginDir);
 
             string escapedId = System.Security.SecurityElement.Escape(androidAppId.Trim()) ?? androidAppId.Trim();
+            string launcherActivity = PlayerSettings.Android.applicationEntry == AndroidApplicationEntry.GameActivity
+                ? "    <activity android:name=\"com.unity3d.player.UnityPlayerGameActivity\" android:theme=\"@style/BaseUnityGameActivityTheme\">\n" +
+                  "      <intent-filter>\n" +
+                  "        <action android:name=\"android.intent.action.MAIN\" />\n" +
+                  "        <category android:name=\"android.intent.category.LAUNCHER\" />\n" +
+                  "      </intent-filter>\n" +
+                  "      <meta-data android:name=\"unityplayer.UnityActivity\" android:value=\"true\" />\n" +
+                  "      <meta-data android:name=\"android.app.lib_name\" android:value=\"game\" />\n" +
+                  "    </activity>\n"
+                : "    <activity android:name=\"com.unity3d.player.UnityPlayerActivity\" android:theme=\"@style/UnityThemeSelector\">\n" +
+                  "      <intent-filter>\n" +
+                  "        <action android:name=\"android.intent.action.MAIN\" />\n" +
+                  "        <category android:name=\"android.intent.category.LAUNCHER\" />\n" +
+                  "      </intent-filter>\n" +
+                  "      <meta-data android:name=\"unityplayer.UnityActivity\" android:value=\"true\" />\n" +
+                  "    </activity>\n";
             string manifestPath = Path.Combine(androidPluginDir, "AndroidManifest.xml");
             string manifestContent =
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
@@ -194,6 +211,7 @@ namespace XOPlayable.EditorTools
                 "    xmlns:tools=\"http://schemas.android.com/tools\"\n" +
                 "    package=\"vn.myg.gomukutower\">\n" +
                 "  <application>\n" +
+                launcherActivity +
                 $"    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"{escapedId}\" tools:replace=\"android:value\" />\n" +
                 "  </application>\n" +
                 "</manifest>\n";
@@ -226,7 +244,7 @@ namespace XOPlayable.EditorTools
             if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
             EditorUserBuildSettings.buildAppBundle = buildAppBundle;
-            ApplyOptionalAndroidKeystore(preferLocalReleaseKeystore: buildAppBundle);
+            ApplyOptionalAndroidKeystore(preferLocalReleaseKeystore: true);
 
             if (buildAppBundle && !HasAndroidReleaseSigningConfiguration())
             {
@@ -253,18 +271,26 @@ namespace XOPlayable.EditorTools
             {
                 long bytes = File.Exists(outFile) ? new FileInfo(outFile).Length : 0;
                 Debug.Log($"[XO Mobile] Android build succeeded: {Path.GetFullPath(outFile)} ({bytes / (1024f * 1024f):F2} MB) [testAds={XOAdMobConfig.UseTestAds}, customKeystore={PlayerSettings.Android.useCustomKeystore}]");
-                if (buildAppBundle && File.Exists(outFile))
+                if (File.Exists(outFile))
                 {
                     string handoffBuildDir = Path.Combine("Builds", "Handoff", "GomokuTower", "Build");
                     if (!Directory.Exists(handoffBuildDir)) Directory.CreateDirectory(handoffBuildDir);
-                    string handoffAab = Path.Combine(handoffBuildDir, $"GomokuTower_v{AppVersion}.aab");
-                    File.Copy(outFile, handoffAab, overwrite: true);
-                    Debug.Log($"[XO Mobile] Synced release handoff AAB: {Path.GetFullPath(handoffAab)}");
+                    string extension = buildAppBundle ? "aab" : "apk";
+                    string handoffArtifact = Path.Combine(handoffBuildDir, $"GomokuTower_v{AppVersion}.{extension}");
+                    File.Copy(outFile, handoffArtifact, overwrite: true);
+                    Debug.Log($"[XO Mobile] Synced release handoff {extension.ToUpperInvariant()}: {Path.GetFullPath(handoffArtifact)}");
                 }
                 if (interactive) EditorUtility.RevealInFinder(outFile);
                 return true;
             }
 
+            foreach (var step in report.steps)
+            {
+                foreach (var message in step.messages)
+                {
+                    Debug.Log($"[XO Mobile] Build step '{step.name}': {message.content}");
+                }
+            }
             Debug.LogError($"[XO Mobile] Android build failed: {report.summary.result} ({report.summary.totalErrors} error(s)).");
             return false;
         }

@@ -17,7 +17,7 @@ namespace XOPlayable.Ads
         public const string TestIosAppId = "ca-app-pub-3940256099942544~1458002511";
 
         public const string ProductionAndroidAppId = "ca-app-pub-7317744469269874~3892315291";
-        public const string ProductionIosAppId = "";
+        public const string ProductionIosAppId = "ca-app-pub-7317744469269874~6909024167";
 
         // ---------------------------------------------------------------- Test ad units
         public const string TestAndroidBanner = "ca-app-pub-3940256099942544/9214589741";        // Adaptive banner
@@ -33,9 +33,9 @@ namespace XOPlayable.Ads
         public const string ProductionAndroidInterstitial = "ca-app-pub-7317744469269874/6979971079";
         public const string ProductionAndroidRewarded = "ca-app-pub-7317744469269874/3571596145";
 
-        public const string ProductionIosBanner = "";
-        public const string ProductionIosInterstitial = "";
-        public const string ProductionIosRewarded = "";
+        public const string ProductionIosBanner = "ca-app-pub-7317744469269874/2969779156";
+        public const string ProductionIosInterstitial = "ca-app-pub-7317744469269874/4600931737";
+        public const string ProductionIosRewarded = "ca-app-pub-7317744469269874/8181084092";
 
         // ---------------------------------------------------------------- Interstitial pacing
         /// <summary>Completed Classic matches before the first interstitial may appear.</summary>

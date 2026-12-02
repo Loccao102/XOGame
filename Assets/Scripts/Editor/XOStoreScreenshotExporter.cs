@@ -24,20 +24,40 @@ namespace XOPlayable.EditorTools
         [MenuItem("XO Mobile/6. Export Google Play Screenshots (1080x1920)", false, 60)]
         public static void ExportStoreScreenshotsMenu()
         {
-            ExportStoreScreenshots(exitWhenDone: false);
+            ExportStoreScreenshots(Path.Combine("Builds", "Handoff", "GomokuTower", "StoreAssets"), CaptureWidth, CaptureHeight);
+        }
+
+        [MenuItem("XO Mobile/7. Export iOS App Store Screenshots (iPhone + iPad)", false, 61)]
+        public static void ExportIosStoreScreenshotsMenu()
+        {
+            ExportAllIosStoreScreenshots();
         }
 
         public static void ExportStoreScreenshotsCI()
         {
-            bool ok = ExportStoreScreenshots(exitWhenDone: true);
+            bool ok = ExportStoreScreenshots(Path.Combine("Builds", "Handoff", "GomokuTower", "StoreAssets"), CaptureWidth, CaptureHeight);
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        private static bool ExportStoreScreenshots(bool exitWhenDone)
+        public static void ExportIosStoreScreenshotsCI()
+        {
+            bool ok = ExportAllIosStoreScreenshots();
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        private static bool ExportAllIosStoreScreenshots()
+        {
+            string baseDir = Path.Combine("Builds", "Handoff", "GomokuTower_iOS", "StoreAssets");
+            bool ok1 = ExportStoreScreenshots(Path.Combine(baseDir, "iPhone"), 1320, 2868);
+            bool ok2 = ExportStoreScreenshots(Path.Combine(baseDir, "iPhone_1206x2622"), 1206, 2622);
+            bool ok3 = ExportStoreScreenshots(Path.Combine(baseDir, "iPad"), 2064, 2752);
+            return ok1 && ok2 && ok3;
+        }
+
+        private static bool ExportStoreScreenshots(string outDir, int captureWidth, int captureHeight)
         {
             XOUIIconImporter.EnsureAllXOUIIconsImportedAsSprites();
 
-            string outDir = Path.Combine("Builds", "Handoff", "GomokuTower", "StoreAssets");
             if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
             XOGameController prevInstance = XOGameController.Instance;
@@ -128,12 +148,12 @@ namespace XOPlayable.EditorTools
                 captureCam.allowMSAA = true;
                 if (rootCanvas != null) rootCanvas.worldCamera = captureCam;
 
-                rt = new RenderTexture(CaptureWidth, CaptureHeight, 24, RenderTextureFormat.ARGB32);
+                rt = new RenderTexture(captureWidth, captureHeight, 24, RenderTextureFormat.ARGB32);
                 rt.antiAliasing = 4;
                 rt.Create();
                 captureCam.targetTexture = rt;
 
-                tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGB24, false);
+                tex = new Texture2D(captureWidth, captureHeight, TextureFormat.RGB24, false);
 
                 GameObject[] allModalRoots =
                 {
@@ -180,7 +200,7 @@ namespace XOPlayable.EditorTools
                     battle.RefreshAllCells(animateLastMove: false);
                 }
 
-                Vector2Int res = new Vector2Int(CaptureWidth, CaptureHeight);
+                Vector2Int res = new Vector2Int(captureWidth, captureHeight);
                 ctrl.DebugScreenSizeOverride = res;
 
                 var shots = new List<(string fileName, Action setup)>
@@ -276,8 +296,8 @@ namespace XOPlayable.EditorTools
                     layout.UpdateLayout(ctrl.CurrentScreen, res, ctrl.currentBoardSize, force: true);
                     float refW = GetPrivateField<float>(layout, "_cachedRefW");
                     float refH = GetPrivateField<float>(layout, "_cachedRefH");
-                    if (refW < 10f) refW = CaptureWidth;
-                    if (refH < 10f) refH = CaptureHeight;
+                    if (refW < 10f) refW = captureWidth;
+                    if (refH < 10f) refH = captureHeight;
 
                     canvasRT.anchorMin = new Vector2(0.5f, 0.5f);
                     canvasRT.anchorMax = new Vector2(0.5f, 0.5f);
@@ -299,14 +319,14 @@ namespace XOPlayable.EditorTools
                     RenderTexture prevActive = RenderTexture.active;
                     captureCam.Render();
                     RenderTexture.active = rt;
-                    tex.ReadPixels(new Rect(0, 0, CaptureWidth, CaptureHeight), 0, 0, false);
+                    tex.ReadPixels(new Rect(0, 0, captureWidth, captureHeight), 0, 0, false);
                     tex.Apply(false, false);
                     RenderTexture.active = prevActive;
 
                     string fullPath = Path.Combine(outDir, shots[i].fileName);
                     byte[] png = tex.EncodeToPNG();
                     File.WriteAllBytes(fullPath, png);
-                    Debug.Log($"[XO StoreScreenshots] Saved {shots[i].fileName} ({CaptureWidth}x{CaptureHeight}, {png.Length / 1024f:F1} KB)");
+                    Debug.Log($"[XO StoreScreenshots] Saved {Path.GetFileName(outDir)}/{shots[i].fileName} ({captureWidth}x{captureHeight}, {png.Length / 1024f:F1} KB)");
                 }
 
                 return true;

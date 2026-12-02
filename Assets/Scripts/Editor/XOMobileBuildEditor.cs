@@ -123,6 +123,9 @@ namespace XOPlayable.EditorTools
                 PlayerSettings.iOS.buildNumber = buildNum.ToString();
             }
 
+            if (!int.TryParse(PlayerSettings.iOS.buildNumber, out int existingIosBuild) || existingIosBuild < 1)
+                PlayerSettings.iOS.buildNumber = "1";
+
             // iOS settings
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, BundleId);
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
@@ -306,8 +309,15 @@ namespace XOPlayable.EditorTools
             ConfigureMobileSettings(interactive: false);
             if (interactive) EditorSceneManager.SaveOpenScenes();
 
+            // Clean fresh export directory (never Append on top of a previous Xcode export)
+            // and force Symlink Sources OFF so Windows zip archives keep real files for macOS.
+            EditorUserBuildSettings.symlinkSources = false;
             string outDir = "Builds/iOS_Xcode";
-            if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
+            if (Directory.Exists(outDir))
+            {
+                Directory.Delete(outDir, recursive: true);
+            }
+            Directory.CreateDirectory(outDir);
 
             string scenePath = ResolveMainScenePath();
             var opts = new BuildPlayerOptions
@@ -322,11 +332,18 @@ namespace XOPlayable.EditorTools
             BuildReport report = BuildPipeline.BuildPlayer(opts);
             if (report.summary.result == BuildResult.Succeeded)
             {
-                Debug.Log($"[XO Mobile] iOS Xcode project exported to: {Path.GetFullPath(outDir)}");
+                Debug.Log($"[XO Mobile] iOS Xcode project exported to: {Path.GetFullPath(outDir)} [testAds={XOAdMobConfig.UseTestAds}, iosAppId={XOAdMobConfig.IosAppId}, bundle={BundleId}, ver={AppVersion} ({PlayerSettings.iOS.buildNumber})]");
                 if (interactive) EditorUtility.RevealInFinder(outDir);
                 return true;
             }
 
+            foreach (var step in report.steps)
+            {
+                foreach (var message in step.messages)
+                {
+                    Debug.Log($"[XO Mobile] iOS step '{step.name}': {message.content}");
+                }
+            }
             Debug.LogError($"[XO Mobile] iOS export failed: {report.summary.result} ({report.summary.totalErrors} error(s)).");
             return false;
         }
@@ -427,6 +444,18 @@ namespace XOPlayable.EditorTools
             if (iosIconTex != null)
             {
                 AssignIconsForTarget(NamedBuildTarget.iOS, iosIconTex);
+                PlatformIconKind[] iosKinds = PlayerSettings.GetSupportedIconKindsForPlatform(BuildTargetGroup.iOS);
+                if (iosKinds != null)
+                {
+                    for (int k = 0; k < iosKinds.Length; k++)
+                    {
+                        PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.iOS, iosKinds[k]);
+                        if (icons == null || icons.Length == 0) continue;
+                        for (int i = 0; i < icons.Length; i++)
+                            icons[i].SetTexture(iosIconTex);
+                        PlayerSettings.SetPlatformIcons(NamedBuildTarget.iOS, iosKinds[k], icons);
+                    }
+                }
             }
 
             Texture2D primaryAndroidTex = androidRoundedTex != null ? androidRoundedTex : iosIconTex;
@@ -493,7 +522,14 @@ namespace XOPlayable.EditorTools
         }
 
         private static Texture2D RenderIosOpaqueIconTexture(int size)
-            => RenderBoardIconTexture(size, boardScale: 1.0f, roundedMask: false, transparentBg: false);
+        {
+            Texture2D rgba = RenderBoardIconTexture(size, boardScale: 1.0f, roundedMask: false, transparentBg: false);
+            var rgb = new Texture2D(size, size, TextureFormat.RGB24, false);
+            rgb.SetPixels32(rgba.GetPixels32());
+            rgb.Apply(false, false);
+            UnityEngine.Object.DestroyImmediate(rgba);
+            return rgb;
+        }
 
         private static Texture2D RenderAndroidRoundedIconTexture(int size)
             => RenderBoardIconTexture(size, boardScale: 0.96f, roundedMask: true, transparentBg: false);
@@ -521,7 +557,8 @@ namespace XOPlayable.EditorTools
 
         private static Texture2D RenderBoardIconTexture(int size, float boardScale, bool roundedMask, bool transparentBg)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            TextureFormat fmt = (!roundedMask && !transparentBg) ? TextureFormat.RGB24 : TextureFormat.RGBA32;
+            var tex = new Texture2D(size, size, fmt, false);
             var pixels = new Color32[size * size];
 
             Color bgTop = new Color(0.996f, 0.980f, 0.925f, 1f);
@@ -677,8 +714,68 @@ namespace XOPlayable.EditorTools
                 string plist = File.ReadAllText(plistPath);
                 plist = UpsertPlistBoolean(plist, "ITSAppUsesNonExemptEncryption", false);
                 plist = UpsertPlistString(plist, "NSUserTrackingUsageDescription", "Used to deliver relevant rewards and support free updates in Gomoku Tower.");
+                if (!string.IsNullOrWhiteSpace(XOAdMobConfig.IosAppId))
+                    plist = UpsertPlistString(plist, "GADApplicationIdentifier", XOAdMobConfig.IosAppId.Trim());
+                plist = EnsureSkAdNetworkGoogleId(plist);
                 File.WriteAllText(plistPath, plist);
             }
+
+            EnsureIosMarketingAppIcon(pathToBuiltProject);
+        }
+
+        private static void EnsureIosMarketingAppIcon(string pathToBuiltProject)
+        {
+            string iconSetDir = Path.Combine(pathToBuiltProject, "Unity-iPhone", "Images.xcassets", "AppIcon.appiconset");
+            string contentsPath = Path.Combine(iconSetDir, "Contents.json");
+            if (!Directory.Exists(iconSetDir) || !File.Exists(contentsPath) || !File.Exists(AppIconPath)) return;
+
+            string json = File.ReadAllText(contentsPath);
+            if (json.Contains("ios-marketing")) return;
+
+            const string marketingFile = "Icon-AppStore-1024.png";
+            File.Copy(AppIconPath, Path.Combine(iconSetDir, marketingFile), overwrite: true);
+
+            int imagesIdx = json.IndexOf("\"images\"", StringComparison.Ordinal);
+            int arrayEndIdx = imagesIdx >= 0 ? json.IndexOf(']', imagesIdx) : -1;
+            if (arrayEndIdx > 0)
+            {
+                string entry =
+                    ",\n\t\t{\n" +
+                    $"\t\t\t\"filename\" : \"{marketingFile}\",\n" +
+                    "\t\t\t\"idiom\" : \"ios-marketing\",\n" +
+                    "\t\t\t\"scale\" : \"1x\",\n" +
+                    "\t\t\t\"size\" : \"1024x1024\"\n" +
+                    "\t\t}\n\t";
+                json = json.Insert(arrayEndIdx, entry);
+                File.WriteAllText(contentsPath, json);
+            }
+        }
+
+        private static string EnsureSkAdNetworkGoogleId(string plist)
+        {
+            const string googleSkId = "cstr6suwn9.skadnetwork";
+            if (plist.Contains(googleSkId)) return plist;
+
+            if (plist.Contains("<key>SKAdNetworkItems</key>"))
+            {
+                int keyIdx = plist.IndexOf("<key>SKAdNetworkItems</key>", StringComparison.Ordinal);
+                int arrIdx = plist.IndexOf("<array>", keyIdx, StringComparison.Ordinal);
+                if (arrIdx >= 0)
+                {
+                    string item = $"\n\t\t<dict>\n\t\t\t<key>SKAdNetworkIdentifier</key>\n\t\t\t<string>{googleSkId}</string>\n\t\t</dict>";
+                    return plist.Insert(arrIdx + "<array>".Length, item);
+                }
+            }
+
+            string block =
+                "\t<key>SKAdNetworkItems</key>\n" +
+                "\t<array>\n" +
+                "\t\t<dict>\n" +
+                "\t\t\t<key>SKAdNetworkIdentifier</key>\n" +
+                $"\t\t\t<string>{googleSkId}</string>\n" +
+                "\t\t</dict>\n" +
+                "\t</array>\n";
+            return InsertBeforeLastDictClose(plist, block);
         }
 
         private static string UpsertPlistBoolean(string plist, string key, bool value)

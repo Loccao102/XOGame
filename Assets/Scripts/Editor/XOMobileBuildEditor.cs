@@ -277,7 +277,8 @@ namespace XOPlayable.EditorTools
                     string handoffBuildDir = Path.Combine("Builds", "Handoff", "GomokuTower", "Build");
                     if (!Directory.Exists(handoffBuildDir)) Directory.CreateDirectory(handoffBuildDir);
                     string extension = buildAppBundle ? "aab" : "apk";
-                    string handoffArtifact = Path.Combine(handoffBuildDir, $"GomokuTower_v{AppVersion}.{extension}");
+                    int versionCode = PlayerSettings.Android.bundleVersionCode;
+                    string handoffArtifact = Path.Combine(handoffBuildDir, $"GomokuTower_v{AppVersion}_c{versionCode}.{extension}");
                     File.Copy(outFile, handoffArtifact, overwrite: true);
                     Debug.Log($"[XO Mobile] Synced release handoff {extension.ToUpperInvariant()}: {Path.GetFullPath(handoffArtifact)}");
                 }

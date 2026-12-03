@@ -71,7 +71,7 @@ namespace XOPlayable.Mobile
             if (!_sdkReady) return;
             float now = Time.unscaledTime;
 
-            if (_bannerRetryAt > 0f && now >= _bannerRetryAt)
+            if (XOAdMobConfig.EnableBannerAds && _bannerRetryAt > 0f && now >= _bannerRetryAt)
             {
                 _bannerRetryAt = -1f;
                 DestroyBanner();
@@ -155,8 +155,8 @@ namespace XOPlayable.Mobile
                     _sdkReady = true;
                     LoadInterstitial();
                     LoadRewarded();
-                    if (_bannerWanted) CreateBanner();
-                    Debug.Log("[XO AdMob] SDK ready (testAds=" + XOAdMobConfig.UseTestAds + ")");
+                    if (XOAdMobConfig.EnableBannerAds && _bannerWanted) CreateBanner();
+                    Debug.Log("[XO AdMob] SDK ready (testAds=" + XOAdMobConfig.UseTestAds + ", banner=" + XOAdMobConfig.EnableBannerAds + ")");
                 });
             });
         }
@@ -165,6 +165,11 @@ namespace XOPlayable.Mobile
 
         public void ShowBanner()
         {
+            if (!XOAdMobConfig.EnableBannerAds)
+            {
+                HideBanner();
+                return;
+            }
             _bannerWanted = true;
             if (!_sdkReady || XOMobileServices.AdsRemoved) return;
             if (_banner == null) CreateBanner();
@@ -179,14 +184,14 @@ namespace XOPlayable.Mobile
 
         public float GetBannerBottomInsetNormalized()
         {
-            if (!_bannerWanted || !_bannerLoaded || _banner == null || XOMobileServices.AdsRemoved) return 0f;
+            if (!XOAdMobConfig.EnableBannerAds || !_bannerWanted || !_bannerLoaded || _banner == null || XOMobileServices.AdsRemoved) return 0f;
             int h = Screen.height;
             return h > 0 ? Mathf.Clamp01(_bannerHeightPx / h) : 0f;
         }
 
         private void CreateBanner()
         {
-            if (_banner != null || XOMobileServices.AdsRemoved) return;
+            if (!XOAdMobConfig.EnableBannerAds || _banner != null || XOMobileServices.AdsRemoved) return;
 
             AdSize size = AdSize.GetCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(AdSize.FullWidth);
             _banner = new BannerView(XOAdMobConfig.BannerUnitId, size, AdPosition.Bottom);

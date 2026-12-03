@@ -12,6 +12,9 @@ namespace XOPlayable.Ads
         /// <summary>true = Google sample ad units (dev/QA). false = production units (store release).</summary>
         public const bool UseTestAds = false;
 
+        /// <summary>false = bottom Adaptive Banner is completely disabled (Interstitial &amp; Rewarded remain active).</summary>
+        public const bool EnableBannerAds = false;
+
         // ---------------------------------------------------------------- App IDs (written to the AdMob plugin settings by the build editor)
         public const string TestAndroidAppId = "ca-app-pub-3940256099942544~3347511713";
         public const string TestIosAppId = "ca-app-pub-3940256099942544~1458002511";

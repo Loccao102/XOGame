@@ -23,7 +23,7 @@ namespace XOPlayable.EditorTools
         public const string BundleId = "vn.myg.gomukutower";
         public const string AppDisplayName = "Gomoku Tower";
         public const string CompanyDisplayName = "MyGStudio";
-        public const string AppVersion = "1.0.0";
+        public const string AppVersion = "1.0.1";
         private const string MobileAssetsFolder = "Assets/MobileAssets";
         private const string AppIconPath = "Assets/MobileAssets/AppIcon_1024.png";
         private const string AndroidRoundedIconPath = "Assets/MobileAssets/AppIcon_AndroidRounded_1024.png";

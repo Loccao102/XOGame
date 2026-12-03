@@ -193,13 +193,13 @@ namespace XOPlayable.UI
         private void HandleAdNotice(string message)
             => _effects?.SpawnTacticalCalloutBanner("Ad not ready", message, XOUIColors.Slate700);
 
-        /// <summary>Banner is shown on Lobby and Battle, except Puzzle (ad-free) or when Remove Ads is owned.</summary>
+        /// <summary>Banner is disabled when XOAdMobConfig.EnableBannerAds is false, on Puzzle mode, or when Remove Ads is owned.</summary>
         private void RefreshBannerVisibility()
         {
             IXOBannerAndInterstitialProvider provider = XOMobileServices.BannerAndInterstitial;
             if (provider == null) return;
             bool puzzleBattle = CurrentScreen == ScreenState.Battle && currentGameMode == GameMode.PuzzleStage;
-            if (XOMobileServices.AdsRemoved || puzzleBattle) provider.HideBanner();
+            if (!XOAdMobConfig.EnableBannerAds || XOMobileServices.AdsRemoved || puzzleBattle) provider.HideBanner();
             else provider.ShowBanner();
         }
 

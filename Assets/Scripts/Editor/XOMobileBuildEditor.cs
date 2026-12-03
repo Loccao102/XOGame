@@ -151,10 +151,10 @@ namespace XOPlayable.EditorTools
             }
         }
 
-        /// <summary>Writes the AdMob App ID into plugin settings and the highest-priority Android manifest.</summary>
+        /// <summary>Writes the AdMob App ID into plugin settings and an Android library manifest (never overriding Unity's native main/launcher manifest).</summary>
         private static void ApplyAdMobSettings()
         {
-            WriteAndroidAdMobMainManifest(XOAdMobConfig.AndroidAppId);
+            WriteAndroidAdMobManifestLib(XOAdMobConfig.AndroidAppId);
 
             Type settingsType = null;
             foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
@@ -184,37 +184,36 @@ namespace XOPlayable.EditorTools
             Debug.Log($"[XO Mobile] AdMob App IDs applied (testAds={XOAdMobConfig.UseTestAds}) Android={XOAdMobConfig.AndroidAppId}");
         }
 
-        private static void WriteAndroidAdMobMainManifest(string androidAppId)
+        private static void WriteAndroidAdMobManifestLib(string androidAppId)
         {
             if (string.IsNullOrWhiteSpace(androidAppId)) return;
-            const string androidPluginDir = "Assets/Plugins/Android";
-            if (!Directory.Exists(androidPluginDir)) Directory.CreateDirectory(androidPluginDir);
+
+            // Never override Unity's native main/launcher AndroidManifest.xml, so the launcher
+            // Activity, icon, and MAIN/LAUNCHER intent-filter always stay 100% intact.
+            const string legacyMainManifest = "Assets/Plugins/Android/AndroidManifest.xml";
+            if (File.Exists(legacyMainManifest))
+            {
+                File.Delete(legacyMainManifest);
+                if (File.Exists(legacyMainManifest + ".meta")) File.Delete(legacyMainManifest + ".meta");
+            }
+
+            const string libDir = "Assets/Plugins/Android/XOAdMobManifest.androidlib";
+            if (!Directory.Exists(libDir)) Directory.CreateDirectory(libDir);
+
+            string propsPath = Path.Combine(libDir, "project.properties");
+            const string propsContent = "target=android-31\nandroid.library=true\n";
+            if (!File.Exists(propsPath) || File.ReadAllText(propsPath) != propsContent)
+                File.WriteAllText(propsPath, propsContent);
 
             string escapedId = System.Security.SecurityElement.Escape(androidAppId.Trim()) ?? androidAppId.Trim();
-            string launcherActivity = PlayerSettings.Android.applicationEntry == AndroidApplicationEntry.GameActivity
-                ? "    <activity android:name=\"com.unity3d.player.UnityPlayerGameActivity\" android:theme=\"@style/BaseUnityGameActivityTheme\">\n" +
-                  "      <intent-filter>\n" +
-                  "        <action android:name=\"android.intent.action.MAIN\" />\n" +
-                  "        <category android:name=\"android.intent.category.LAUNCHER\" />\n" +
-                  "      </intent-filter>\n" +
-                  "      <meta-data android:name=\"unityplayer.UnityActivity\" android:value=\"true\" />\n" +
-                  "      <meta-data android:name=\"android.app.lib_name\" android:value=\"game\" />\n" +
-                  "    </activity>\n"
-                : "    <activity android:name=\"com.unity3d.player.UnityPlayerActivity\" android:theme=\"@style/UnityThemeSelector\">\n" +
-                  "      <intent-filter>\n" +
-                  "        <action android:name=\"android.intent.action.MAIN\" />\n" +
-                  "        <category android:name=\"android.intent.category.LAUNCHER\" />\n" +
-                  "      </intent-filter>\n" +
-                  "      <meta-data android:name=\"unityplayer.UnityActivity\" android:value=\"true\" />\n" +
-                  "    </activity>\n";
-            string manifestPath = Path.Combine(androidPluginDir, "AndroidManifest.xml");
+            string manifestPath = Path.Combine(libDir, "AndroidManifest.xml");
             string manifestContent =
                 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
                 "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
                 "    xmlns:tools=\"http://schemas.android.com/tools\"\n" +
-                "    package=\"vn.myg.gomukutower\">\n" +
+                "    package=\"vn.myg.gomukutower.admobmanifest\">\n" +
+                "  <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
                 "  <application>\n" +
-                launcherActivity +
                 $"    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"{escapedId}\" tools:replace=\"android:value\" />\n" +
                 "  </application>\n" +
                 "</manifest>\n";
@@ -223,7 +222,6 @@ namespace XOPlayable.EditorTools
                 File.WriteAllText(manifestPath, manifestContent);
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             }
-
         }
 
         private static void SetStringProp(SerializedObject so, string name, string value)
